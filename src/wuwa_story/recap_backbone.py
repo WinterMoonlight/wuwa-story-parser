@@ -187,13 +187,8 @@ def export_task_backbone(quest_id, choices=None):
     from .batch import Snapshot
     from .reading_batch import analyze
     source = Snapshot()
-    quest = next(embedded(r['BinData'])[0][1] for r in source.rows('db_QuestData.db', 'questdata')
-                 if r['QuestId'] == quest_id)
-    nodes = [embedded(r['BinData'])[0][1] for r in source.rows('db_QuestNodeData.db', 'questnodedata')
-             if r['Key'].startswith(str(quest_id) + '_')]
-    books = {quest_id: [r for r in source.rows('db_PlotHandBook.db', 'plothandbookconfig')
-                       if r['QuestId'] == quest_id]}
-    states = {r['StateKey']: r for r in source.rows('db_flowState.db', 'flowstate')}
+    quest, nodes = source.quests[quest_id], source.nodes[quest_id]
+    books, states = source.handbooks, source.states
     # This entry point does not run the strict audit; do not claim a strict success.
     return analyze(quest, nodes, states, books, source, {'status': 'not_checked'}, choices=choices)
 

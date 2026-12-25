@@ -37,6 +37,9 @@ def embedded(b):
    if s.startswith(('{','[')):result.append((i,json.loads(s)))
   except (ValueError,UnicodeError,struct.error):pass
  return result
-texts={r['Id']:r['Content'] for r in rows('zh-Hans/lang_multi_text.db','MultiText')}
-for r in rows('zh-Hans/lang_multi_text_1sthalf.db','MultiText'):texts[r['Id']]=r['Content']
-def resolve(k):return texts.get(k,k)
+from .sources.localization import load_texts
+
+texts, TEXT_FILES, REDIRECT_COUNTS = load_texts(P, rows)
+
+def resolve(k):
+    return texts.get(k, k)

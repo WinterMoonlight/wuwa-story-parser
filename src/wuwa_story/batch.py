@@ -5,21 +5,11 @@ import hashlib
 import json
 import re
 
-from .database import rows, embedded, string, vec, resolve, P, O
+from .sources.legacy import Snapshot
+from .database import TEXT_FILES, string, vec, resolve, P, O
 from .export_task import Exporter, write_result, walk, PRESENTATION_ACTIONS
 from .rendering import render_text
 from .coverage import TASK_EFFECTS
-
-
-class Snapshot:
-    def __init__(self):
-        self.cache = {}
-
-    def rows(self, file, table):
-        key = (file, table)
-        if key not in self.cache:
-            self.cache[key] = rows(file, table)
-        return self.cache[key]
 
 
 def safe_name(value):
@@ -73,8 +63,8 @@ def observed_features(nodes):
                                                 if isinstance(o.get('Name'), str) and o['Name'] not in TASK_EFFECTS | {'PlayFlow'}})}
 
 
-def export_mainline():
-    source = Snapshot()
+def export_mainline(source=None):
+    source = source or Snapshot()
     chapters = {}
     for row in source.rows('db_quest_chapter.db', 'questchapter'):
         values = [render_text(resolve(string(row['BinData'], i))) for i in range(1, 5)]
@@ -83,10 +73,8 @@ def export_mainline():
     for row in source.rows('db_QuestTree.db', 'questtreenode'):
         for qid in vec(row['BinData'], 2):
             tree[qid].append({'node_id': row['Id'], 'tree_chapter_id': row['ChapterId']})
-    nodes = defaultdict(list)
-    for row in source.rows('db_QuestNodeData.db', 'questnodedata'):
-        nodes[int(row['Key'].split('_')[0])].append(embedded(row['BinData'])[0][1])
-    quests = [embedded(r['BinData'])[0][1] for r in source.rows('db_QuestData.db', 'questdata')]
+    nodes = source.nodes
+    quests = source.quests.values()
     selected = sorted((q for q in quests if q.get('Type') in {1, 15}),
                       key=lambda q: (q['Type'], q.get('ChapterId', 99999), q['Id']))
     # A new run prevents old successes from being mistaken for this run's results.
@@ -126,7 +114,7 @@ def export_mainline():
     snapshot_files = {}
     for file in ['db_QuestData.db', 'db_QuestNodeData.db', 'db_QuestTree.db', 'db_quest_chapter.db',
                  'db_PlotHandBook.db', 'db_flowState.db', 'db_speaker.db', 'zh-Hans/lang_speaker.db',
-                 'zh-Hans/lang_multi_text.db', 'zh-Hans/lang_multi_text_1sthalf.db']:
+                 *TEXT_FILES]:
         snapshot_files[file] = hashlib.sha256((P / file).read_bytes()).hexdigest()
     report = {'scope': 'All local QuestData Type=1 plus separately grouped Type=15; not a released-content whitelist',
               'ordering': 'Chapter configuration grouping; quest ID sorting is for filing only, not story chronology',

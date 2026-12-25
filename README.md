@@ -1,19 +1,18 @@
-# 鸣潮剧情解析
+# 鸣潮剧情解析 · Wuwa Story Parser
 
 [![Source checks](https://github.com/WinterMoonlight/wuwa-story-parser/actions/workflows/ci.yml/badge.svg)](https://github.com/WinterMoonlight/wuwa-story-parser/actions/workflows/ci.yml)
+![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB)
 
-从本地《鸣潮》ConfigDB 读取任务、对白、说话人和剧情回顾，生成按章幕组织的 **TXT 阅读稿、JSON 语料和主线连读索引**。TXT 适合从序幕连续读，JSON 保存每段对白的来源、选项和排序依据。
+从本地《鸣潮》游戏配置生成**按章幕排列的中文剧情阅读稿**。可以从序幕一路读下去，也可以挑出一个任务，换个选项，看看后续对白如何变化。
 
-[快速开始](#快速开始) · [文档](docs/README.md) · [虚构输出示例](examples/minimal-story.txt) · [报告问题](https://github.com/WinterMoonlight/wuwa-story-parser/issues)
+[快速开始](#快速开始) · [阅读导出结果](#阅读导出结果) · [项目架构](#项目架构) · [文档目录](docs/README.md) · [虚构阅读稿示例](examples/minimal-story.txt)
 
-> [!NOTE]
-> 仓库提供源码、文档和虚构示例。运行解析需要自行准备同一版本的 ConfigDB。数据库、客户端文件和完整剧情产物保存在本地。
-
-本项目原创的解析器源码与文档采用 [MIT 许可证](LICENSE)。授权范围和第三方材料说明见[仓库与本地数据管理](docs/repository.md#许可证)。
+> [!IMPORTANT]
+> 仓库仅提供解析器、文档、测试和虚构示例。请自行准备同一游戏版本的本地数据。解析器只读访问游戏配置，导出的剧情和原始资源均保留在本地。
 
 ## 快速开始
 
-需要 **Python 3.10 或更高版本**。解析器使用 Python 标准库。
+需要 **Python 3.10 或更高版本**。直接运行源码只用 Python 标准库。
 
 ```shell
 git clone https://github.com/WinterMoonlight/wuwa-story-parser.git
@@ -21,44 +20,88 @@ cd wuwa-story-parser
 python run.py --help
 ```
 
-将同版本数据放入 `ConfigDB/`，保留 `zh-Hans/` 和 `Misc/` 等原有目录。也可用 `WUWA_CONFIG_DB` 指定数据路径。核心库清单见[数据库说明](docs/database-guide.md)。
+### 1. 准备 4.0 数据
 
-```shell
-python run.py export-reading-batch
-python run.py export-recap --quest-id 139000025 --output outputs/sample
-```
-
-第一条命令生成完整批次。第二条命令只导出指定任务，适合先试跑。执行 `python -m pip install -e .` 后也可使用 `wuwa-story`。选项覆盖、路径变量和审查版的用法见[命令参考](docs/commands.md)。
-
-## 从哪里开始读
-
-打开终端输出的批次目录，再进入 `覆盖阅读版/`。
+将 FModel 导出的 `Client/Content/Aki/ConfigDB/` 和 `Client/Content/Aki/Config/UniverseEditorConfig/` 放在项目根目录。保留原目录结构、简中语言分库和文件原名，包括没有 `.bytes` 后缀的流程文件。
 
 ```text
-覆盖阅读版/
-  主线连读索引.md
-  主线阅读报告.md / .json
-  覆盖报告.md / .json
-  Type1/<章>/<幕>/<任务ID>_<任务名>.txt
-  Type1/<章>/<幕>/<任务ID>_<任务名>.json
-  Type15/...
+wuwa-story-parser/
+├── run.py
+├── ConfigDB/                 # 文本、说话人、章节、字幕等
+│   ├── zh-Hans/
+│   ├── Misc/
+│   └── …
+└── UniverseEditorConfig/
+    ├── Quests/               # 任务定义与执行树
+    ├── PlotHandBooks/        # 剧情回顾与流程引用
+    ├── FlowLists/            # 剧情状态、动作、对白与选项
+    └── LevelPlays/           # 玩法触发的流程
 ```
 
-- **主线连读索引** 从《万象新声》开始。顺序依据是任务前置、已核对的章节回顾和章节树，待核的位置会注明。
-- **TXT 阅读稿** 保留选中的对白和选项。视频、交互或无法定位的过程会有简短标记。
-- **JSON 语料** 适合程序读取，包含原始动作和引用、候选材料、阅读顺序以及指回原事件的路径。可先看[简化 JSON 示例](examples/minimal-story.json)和[字段说明](docs/corpus-format.md)。
+已有导出目录时，可以直接设置 [`WUWA_CONFIG_DB` 和 `WUWA_UNIVERSE_DIR`](docs/commands.md#路径配置)，无需复制文件。
 
-## 解析范围
+### 2. 试读一个任务
 
-本地 **3.8.11 快照**的 85 条 Type1 记录都有可读主干。连读索引串起 44 幕的 80 条任务，另附追月节 4 条和乘霄山总回顾。另有 50 条 Type15 补充记录单独导出。
+用第五章序幕检查输入。成功后，打开 `outputs/sample/` 中同名的 TXT 和 JSON，前者用于阅读，后者用于追查每段内容的来源。
 
-阅读稿采用一条配置支持的路线。实机时序、部分分支及素材内部内容仍有待核验，细节见[当前状态](docs/status.md)和[任务节点与对白选择](docs/selection.md)。
+```shell
+python run.py export-recap --source universe --quest-id 120000001 --output outputs/sample
+```
+
+### 3. 导出全部阅读稿
+
+```shell
+python run.py export-reading-batch --source universe
+```
+
+终端会打印本次导出的目录。默认路径为 `outputs/主线批量/<批次>/覆盖阅读版/`，每次批量导出都会创建新目录。
+
+## 阅读导出结果
+
+| 想做什么 | 打开哪个文件 |
+| --- | --- |
+| 顺着主线连续阅读 | **`主线连读.txt`** |
+| 跳到某一章、某一幕或单个任务 | `主线连读索引.md` |
+| 查看任务对白、所选路线和原始动作 | `Type1/` 主线或 `Type15/` 补充任务下的 TXT 和 JSON |
+| 找未选分支和暂时无法排序的片段 | `补充片段.txt` |
+| 核对任务覆盖率、查找缺失文本或未决条件 | `覆盖报告.md`、`缺口归因.md` 及同名 JSON |
+
+**换一条路线。** 在单任务 JSON 的 `route.choices` 中找到 `choice_key`，用 `--choices` 指定选项。依赖变量或物品的条件可以通过 `--context` 提供。见[可复现的分支示例](docs/reading40.md#使用方式)。
+
+**排查缺口。** 用 `python run.py export-candidates --quest-id 120000001` 对照回顾配置中的原始候选。候选按配置顺序列出，未执行条件和跳转。具体核对方法见[缺口归因](docs/reading40.md#如何复核缺口)。
+
+> [!NOTE]
+> 在 4.0.0 本地快照中，90 条 Type1 记录均有对白，其中 85 条进入 46 幕连读。其余为追月节任务与乘霄山总回顾。阅读稿采用配置支持的一条路线，实机时序和部分交互仍待核验。详见[验证结果与限制](docs/status.md)。
+
+## 项目架构
+
+```mermaid
+flowchart LR
+    DB["ConfigDB"] --> Text["简中文本与角色名"]
+    Files["UniverseEditorConfig"] --> Tree["任务树与剧情状态"]
+    Tree --> Route["回顾排序、条件与跳转"]
+    Text --> Route
+    Route --> Read["任务 TXT / JSON"]
+    Read --> Index["主线连读与章节索引"]
+    Route --> Audit["补充片段与缺口归因"]
+```
+
+4.0 由 [sources](src/wuwa_story/sources/) 读取配置，[reading40.py](src/wuwa_story/reading40.py) 组织任务和回顾，[route40.py](src/wuwa_story/route40.py) 处理选项与跳转，[gap_audit.py](src/wuwa_story/gap_audit.py) 汇总待核证据。各模块的输入、输出和旧版调用关系见[运行架构](docs/architecture.md)。
+
+### 版本兼容
+
+| 本地数据 | 输入 | 可用命令 |
+| --- | --- | --- |
+| [4.0](docs/reading40.md) | `ConfigDB` + `UniverseEditorConfig` | `export-recap`、`export-reading-batch`、`export-candidates` |
+| [3.8](docs/commands.md) | 含旧版任务库的 `ConfigDB` | 上述命令，另支持严格解析、审查和刷新 |
+
+只存在一种格式时可省略 `--source`。同时检测到两种格式时，用 `--source universe` 或 `--source legacy` 选择读取器，并确认数据来自同一版本。两版 JSON 结构不同，程序读取前请对照 [4.0 字段](docs/reading40.md#json-与报告)和 [3.8 字段](docs/corpus-format.md)。
 
 ## 开发检查
+
+以下检查无需游戏数据。先在仓库根目录设置模块搜索路径，PowerShell 使用 `$env:PYTHONPATH = 'src'`，Linux 和 macOS 使用 `export PYTHONPATH=src`。
 
 ```shell
 python scripts/check_project.py
 python -m unittest discover -s tests/unit -v
 ```
-
-这两项检查可在无游戏数据的克隆中运行。[运行架构](docs/architecture.md)说明程序从数据读取到导出的过程。修改解析规则前可参考[贡献指南](CONTRIBUTING.md)和[仓库与本地数据管理](docs/repository.md)。

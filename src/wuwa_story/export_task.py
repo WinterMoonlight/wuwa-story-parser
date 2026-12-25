@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import re
 from .database import P, O, rows, embedded, texts, json
+from .sources.legacy import Snapshot, decode_actions, flow_key
 from .speakers import SpeakerResolver
 from .rendering import render_result
 from .sequence_calls import head_icon, sequence_call
@@ -35,10 +36,6 @@ def walk(value):
             yield from walk(child)
 
 
-def flow_key(flow):
-    return f'{flow["FlowListName"]}_{flow["FlowId"]}_{flow["StateId"]}'
-
-
 def flow_restore_shape(action):
     return (action.get('Name') == 'ShowAllHidedGroupInFlow' and action.get('Params', {}) == {}
             and not set(action) - {'Name', 'Params', 'ActionId', 'ActionGuid', 'Async'}
@@ -46,10 +43,7 @@ def flow_restore_shape(action):
 
 
 def flow_actions(blob):
-    candidates = [(i, v) for i, v in embedded(blob) if isinstance(v, list)]
-    if not candidates or any(v != candidates[0][1] for _, v in candidates):
-        raise ValueError('Ambiguous action array')
-    return candidates[0][1], [i for i, _ in candidates]
+    return decode_actions(blob, embedded)
 
 
 def choose_option(options, override=None):
@@ -71,7 +65,8 @@ class Exporter:
         self.external_content = []
         self.task_ui_texts = []
         self.unverified_content = []
-        self.rows = source.rows if source is not None else rows
+        self.snapshot = source if isinstance(source, Snapshot) else Snapshot(source.rows if source is not None else rows)
+        self.rows = self.snapshot.rows
         self.speakers = SpeakerResolver(records=speaker_records)
         self.choices = choices or {}
         self.events = []
@@ -114,7 +109,7 @@ class Exporter:
             if self.external_content or self.task_ui_texts:
                 self.unverified_content.append({'kind': 'task_ui_and_placement',
                     'note': 'Task text is preserved in an appendix; runtime placement and additional UI content are unverified'})
-        matches = [r for r in self.rows('db_PlotHandBook.db', 'plothandbookconfig') if r['QuestId'] == quest['Id']]
+        matches = self.snapshot.handbooks[quest['Id']]
         if len(matches) != 1:
             raise ValueError('No unique PlotHandBook order for this quest')
         blob = matches[0]['BinData']
@@ -189,7 +184,7 @@ class Exporter:
                     self.unverified_content.extend(detail['unverified_content'])
         if not ordered or set(ordered) != references or len(ordered) != len(set(ordered)):
             raise ValueError('Handbook order does not uniquely cover task flow references')
-        state_rows = {r['StateKey']: r['BinData'] for r in self.rows('db_flowState.db', 'flowstate') if r['StateKey'] in references}
+        state_rows = {key: self.snapshot.states[key]['BinData'] for key in references if key in self.snapshot.states}
         if set(state_rows) != references:
             raise ValueError('Missing flow states: ' + repr(sorted(references - set(state_rows))))
         scenes = []
@@ -698,10 +693,8 @@ class Exporter:
         return render_result(result)
 
     def _export_raw(self, quest_id):
-        quest = next(embedded(r['BinData'])[0][1] for r in self.rows('db_QuestData.db', 'questdata')
-                     if r['QuestId'] == quest_id)
-        nodes = [embedded(r['BinData'])[0][1] for r in self.rows('db_QuestNodeData.db', 'questnodedata')
-                 if r['Key'].startswith(str(quest_id) + '_')]
+        quest = self.snapshot.quests[quest_id]
+        nodes = self.snapshot.nodes[quest_id]
         # Deliberately narrow supported task shape: root Sequence, one gameplay step, success.
         if sorted(n['Type'] for n in nodes) != ['ChildQuest', 'QuestSucceed', 'Sequence']:
             return self.export_handbook(quest, nodes)
@@ -721,7 +714,7 @@ class Exporter:
             raise ValueError('Expected one explicit PlayFlow')
         flow = actions[0]['Params']
         self.state_key = f'{flow["FlowListName"]}_{flow["FlowId"]}_{flow["StateId"]}'
-        blob = next(r['BinData'] for r in self.rows('db_flowState.db', 'flowstate') if r['StateKey'] == self.state_key)
+        blob = self.snapshot.states[self.state_key]['BinData']
         lists = [value for _, value in embedded(blob) if isinstance(value, list)]
         if len(lists) != 1:
             raise ValueError('Ambiguous action array')

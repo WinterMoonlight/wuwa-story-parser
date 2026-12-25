@@ -2,7 +2,23 @@
 /.codex/
 
 # Raw game data: keep local; not included in normal source commits.
-/ConfigDB/
+ConfigDB/
+UniverseEditorConfig/
+/Client/
+/Content/
+/Aki/
+/Config/
+/TypeScript/
+/Quests/
+/PlotHandBooks/
+/FlowLists/
+/LevelPlays/
+/FModel/
+/Exports/
+*.bytes
+*.uasset
+*.uexp
+*.ubulk
 *.db
 *.db-wal
 *.db-shm

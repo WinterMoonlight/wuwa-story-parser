@@ -2,7 +2,19 @@
 
 在源码根目录运行 `python run.py`。安装后可用 `wuwa-story`，设置 `PYTHONPATH=src` 后可用 `python -m wuwa_story`。
 
-## 日常导出
+## 4.0 阅读与回顾核对
+
+```shell
+python run.py export-recap --source universe --quest-id 120000001 --output outputs/sample
+python run.py export-reading-batch --source universe
+python run.py export-candidates --source universe --quest-id 120000001
+```
+
+单任务直接写入指定目录。阅读批次和候选批次分别在 `outputs/主线批量/`、`outputs/回顾候选/` 创建独立目录，`--output` 可修改批次的父目录。省略候选命令的任务 ID 时，导出 Type1、Type15 和所有回顾任务的并集。候选报告 `report.json` 按引用次数统计匹配结果，不判断选项和跳转。
+
+以上三个命令也接受 `--source legacy`。仅有一种格式时可以自动选择。4.0 的 `--context`、`--choices` 和 JSON 字段见 [4.0 阅读稿](reading40.md)。以下严格解析、索引更新、审查和刷新命令适用于旧版。
+
+## 3.8 日常导出
 
 | 命令 | 输出与用途 |
 |---|---|
@@ -59,6 +71,7 @@ python run.py export-review --batch outputs/my-batch/覆盖阅读版 --review re
 |---|---|
 | `WUWA_PROJECT_ROOT` | 源码运行时定位到项目根目录 |
 | `WUWA_CONFIG_DB` | `ConfigDB` |
+| `WUWA_UNIVERSE_DIR` | `UniverseEditorConfig` |
 | `WUWA_OUTPUT_DIR` | `outputs` |
 | `WUWA_WORK_DIR` | `work` |
 
@@ -66,6 +79,7 @@ python run.py export-review --batch outputs/my-batch/覆盖阅读版 --review re
 
 ```powershell
 $env:WUWA_CONFIG_DB = 'D:\GameData\ConfigDB'
+$env:WUWA_UNIVERSE_DIR = 'D:\GameData\UniverseEditorConfig'
 $env:PYTHONPATH = 'src'
 python run.py export-reading-batch
 ```

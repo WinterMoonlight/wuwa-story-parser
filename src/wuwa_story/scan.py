@@ -1,5 +1,5 @@
 """Rank mainline cases using structural diversity and independently checkable order."""
-from collections import Counter, defaultdict
+from collections import Counter
 import json
 from .batch import Snapshot
 from .database import embedded, resolve, O
@@ -31,16 +31,13 @@ def diagnose_actions(value, supported, owner):
 
 def scan_mainline():
     source = Snapshot()
-    nodes = defaultdict(list)
-    for row in source.rows('db_QuestNodeData.db', 'questnodedata'):
-        nodes[int(row['Key'].split('_')[0])].append(embedded(row['BinData'])[0][1])
-    handbooks = {r['QuestId']: [v for _, v in embedded(r['BinData']) if isinstance(v, list)][0]
-                 for r in source.rows('db_PlotHandBook.db', 'plothandbookconfig')}
-    states = {r['StateKey']: [v for _, v in embedded(r['BinData'])]
-              for r in source.rows('db_flowState.db', 'flowstate')}
+    nodes = source.nodes
+    handbooks = {qid: next(v for _, v in embedded(records[-1]['BinData']) if isinstance(v, list))
+                 for qid, records in source.handbooks.items()}
+    states = {key: [v for _, v in embedded(row['BinData'])]
+              for key, row in source.states.items()}
     result = []
-    for row in source.rows('db_QuestData.db', 'questdata'):
-        quest = embedded(row['BinData'])[0][1]
+    for quest in source.quests.values():
         if quest.get('Type') not in {1, 15}:
             continue
         task_nodes = nodes[quest['Id']]

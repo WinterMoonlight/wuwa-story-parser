@@ -1,5 +1,5 @@
 """Conservative batch coverage: extraction is not execution or completeness."""
-from collections import Counter, defaultdict
+from collections import Counter
 from copy import deepcopy
 import hashlib
 import json
@@ -764,17 +764,12 @@ def analyze(quest, nodes, states, handbooks, source, strict_record, choices=None
 
 def export_reading_batch():
     from .remaining_blockers import collect_blockers, collect_unresolved_choices, write_report as write_blocker_report
-    root, strict = export_mainline()
+    source = Snapshot()
+    root, strict = export_mainline(source)
     root = root / '覆盖阅读版'
     root.mkdir()
-    source = Snapshot()
-    nodes, handbooks = defaultdict(list), defaultdict(list)
-    for row in source.rows('db_QuestNodeData.db', 'questnodedata'):
-        nodes[int(row['Key'].split('_')[0])].append(embedded(row['BinData'])[0][1])
-    for row in source.rows('db_PlotHandBook.db', 'plothandbookconfig'):
-        handbooks[row['QuestId']].append(row)
-    states = {r['StateKey']: r for r in source.rows('db_flowState.db', 'flowstate')}
-    quests = {q['Id']: q for r in source.rows('db_QuestData.db', 'questdata') for _, q in embedded(r['BinData']) if isinstance(q, dict)}
+    nodes, handbooks = source.nodes, source.handbooks
+    states, quests = source.states, source.quests
     report = []
     blocker_cases = []
     unresolved_choices = []

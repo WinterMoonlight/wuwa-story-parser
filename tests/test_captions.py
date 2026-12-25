@@ -41,3 +41,18 @@ class CaptionTests(unittest.TestCase):
         movie = inspect_movie('M0391', read)
         self.assertEqual(movie['text_coverage'], 'known_caption_rows_unparsed')
         self.assertIn('caption_decode_error', movie)
+
+    def test_single_track_is_not_multi_track_consensus(self):
+        data = [r for r in rows("db_cgVedio.db", "videocaption") if r["CgName"] == "C0001"]
+        if not data:
+            self.skipTest("Single-track sample unavailable")
+        decoded = decode_captions("C0001", list(reversed(data)))
+        self.assertTrue(decoded["single_track_order"])
+        self.assertFalse(decoded["caption_order_consensus"])
+        starts = [c["numeric_tracks"][0][0] for c in decoded["captions"]]
+        self.assertEqual(starts, sorted(starts))
+        repeated = [dict(r) for r in data]
+        blob = bytearray(repeated[1]["BinData"])
+        struct.pack_into("<i", blob, field(blob, 2), starts[0])
+        repeated[1]["BinData"] = bytes(blob)
+        self.assertFalse(decode_captions("C0001", repeated)["single_track_order"])

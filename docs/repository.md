@@ -4,7 +4,7 @@
 
 ## 提交范围
 
-仓库提交解析器、测试、维护脚本、文档和虚构格式示例。`ConfigDB/`、`outputs/`、`work/`、`.codex/`、虚拟环境、构建产物与缓存由`.gitignore`排除。
+仓库提交解析器、测试、维护脚本、文档和虚构格式示例。`ConfigDB/`、`UniverseEditorConfig/`、仓库根目录的 `Client/`、`Config/`、`TypeScript/`、`outputs/`、`work/`、`.codex/`、虚拟环境、构建产物与缓存由 `.gitignore` 排除。
 
 原始数据库、游戏客户端脚本、演出资产和完整导出语料由使用者在本地管理。公开仓库的可见性不改变这些文件的提交范围。项目没有自动上传数据的步骤。
 
@@ -25,6 +25,7 @@
 |目录|用途|清理原则|
 |---|---|---|
 |`ConfigDB/`|原始输入|保留，同版本成套管理|
+|`UniverseEditorConfig/`|4.0 任务、流程、回顾与玩法原始配置|保留，与同版本 ConfigDB 配套管理|
 |`work/asset_exports/`|用户提供的资产属性|保留，不能当缓存删除|
 |`work/client-scripts/`|用户提供的辅助研究输入|保留，不提交|
 |`work/maintenance/`|清理清单和本地发布审计|保留本次操作记录|
