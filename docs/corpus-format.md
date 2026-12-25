@@ -15,4 +15,6 @@
 
 定位 `events[i]`，在 `source.segments` 找到满足 `event_start <= i < event_end` 的段。用 `state_key`、`state.file`、动作偏移与 `groups[].visited` 回查原始节点。缺少剧情时显示的 `task_tip` 可能来自任务描述或节点提示，不属于对白段。
 
+带 `speaker_attribution` 的对白按引语来源显示名称，`speaker_id` 仍指向当前场景的原始配置。遇到 `text_source=voice_alias` 时，阅读用的补文在 `resolved_text` 中，原始正文仍为 null。转场事件 `transition_popup` 含标题与正文，入学事件 `enrollment_summary` 为剧情提要节选。详见[补证记录](reading40.md#补证记录)。
+
 TXT 使用漂泊者和女性分支的展示规则，去除样式标签，保留注释与交互标记。JSON 保留原始对白模板。条件情景记录在段内的 `conditional_alternatives`，追加到正文统计会重复计算。回顾候选采用另一种结构，由 `status=candidates_only` 标识。

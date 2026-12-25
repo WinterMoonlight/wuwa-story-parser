@@ -54,6 +54,35 @@ class ConfigDB:
         return {name: sha256((self.root / name).read_bytes()).hexdigest()
                 for name in ordered if name in files}
 
+    def voice_alias(self, key):
+        """Require one canonical subtitle and an identical configuration before the ID tail."""
+        if key in self.texts or not self.has("db_plot_audio.db"):
+            return None
+        rows = self.rows("db_plot_audio.db", "plotaudio")
+        matches = [row for row in rows if row["Id"] == key]
+        if len(matches) != 1:
+            return None
+        blob = matches[0]["BinData"]
+        table = Buffer(blob).root()
+        voice = table.text(2)
+        target = voice.removeprefix("vo_")
+        if (table.text(0) != key or table.text(1) != "subtitle_normal"
+                or target == voice or not self.texts.get(target)):
+            return None
+        token = voice.encode() + b"\x00"
+        shared = [r for r in rows if token in r["BinData"] and Buffer(r["BinData"]).root().text(2) == voice]
+        if len(shared) != 2 or {r["Id"] for r in shared} != {key, target}:
+            return None
+        original = next(r["BinData"] for r in shared if r["Id"] == target)
+        other = Buffer(original).root()
+        if other.text(0) != target:
+            return None
+        prefix = blob[:table.buf.target(table.field(0))]
+        if prefix != original[:other.buf.target(other.field(0))]:
+            return None
+        return {"voice": voice, "text_id": target, "source_table": "db_plot_audio.db/plotaudio",
+                "missing_text_id": key, "audio_verified": False}
+
     @cached_property
     def captions(self):
         result = defaultdict(list)

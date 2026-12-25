@@ -25,6 +25,10 @@ def decode_actions(state):
                 if params.field(4):
                     record["sequence"] = params.text(4)
                 record["items"] = [talk_item(t) for t in params.tables(2)]
+                if any(a.get("system_type") == 84 for item in record["items"] for a in item["actions"]):
+                    outline = params.child(3)
+                    if outline and outline.text(1) and outline.text(1) == outline.text(2):
+                        record["outline"] = {"offset": outline.pos, "text_id": outline.text(1)}
         yield record
 
 

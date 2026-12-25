@@ -6,6 +6,27 @@ from ..text import clean
 from .schedule import chapter_windows, schedules, follow_selector
 from .segment import segment
 
+
+def resolve_missing_line(part, earlier, db):
+    """Use a voice alias only if the same speaker already spoke it on this route."""
+    missing = [g for g in part["gaps"] if g["kind"] == "missing_text"]
+    if len(missing) != 1:
+        return
+    key = missing[0]["text_id"]
+    lines = [e for e in part["events"] if e["kind"] == "dialogue" and e["text_id"] == key]
+    if len(lines) != 1 or not lines[0]["speaker_id"] or lines[0]["raw_text"] is not None:
+        return
+    evidence = db.voice_alias(key)
+    if not evidence:
+        return
+    origin = [e for e in earlier if e["kind"] == "dialogue" and e["text_id"] == evidence["text_id"]]
+    if len(origin) != 1 or origin[0]["speaker_id"] != lines[0]["speaker_id"] or not origin[0]["raw_text"]:
+        return
+    evidence["origin_state_key"] = origin[0]["state_key"]
+    lines[0].update(text_source="voice_alias", resolved_text=origin[0]["raw_text"], text_evidence=evidence)
+    part["gaps"].remove(missing[0])
+
+
 class StoryEngine:
     def __init__(self, source, db):
         self.source = source
@@ -32,6 +53,7 @@ class StoryEngine:
                 continue
             part = segment(source, db, entry, choices, context)
             follow_selector(part, nodes, schedule[i + 1:])
+            resolve_missing_line(part, events, db)
             part["schedule_index"] = i
             part["event_start"] = len(events)
             events.extend(part.pop("events"))

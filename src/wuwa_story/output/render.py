@@ -2,6 +2,10 @@ from ..text import clean
 
 
 def event_line(event):
+    if event["kind"] == "transition_popup":
+        return "【转场】" + " · ".join(clean(x) for x in (event["title"], event["body"]) if x)
+    if event["kind"] == "enrollment_summary":
+        return "【入学办理 · 剧情提要节选】" + clean(event["text"])
     if event["kind"] in ("information_board", "letter"):
         return f"【{clean(event['title'])}】\n{clean(event['body'])}"
     if event["kind"] == "system_tip":
@@ -11,8 +15,12 @@ def event_line(event):
         return "▷ " + (clean(opt["text"]) or "【交互选项】")
     if event["kind"] == "dialogue":
         name = clean(event["display_name"])
+        if event.get("speaker_attribution"):
+            name = "〔引语〕" + name
         if event.get("state_label"):
             name += f"（状态名：{clean(event['state_label'])}）"
+        if event.get("text_source") == "voice_alias":
+            return f"{name}：{clean(event['resolved_text'])}〔同语音引用补文〕"
         text = clean(event["raw_text"]) or "【正文缺失】"
         return f"{name}：{text}"
     if event["kind"] == "subtitle":
@@ -55,7 +63,7 @@ def render(doc):
             lines.append("【配置未列出对白】")
         if "no_readable_events" in reasons:
             lines.append("【演出或交互，未提取到对白】")
-        if reasons - {"missing", "ambiguous", "no_readable_events", "unknown_speaker", "missing_text", "empty_text", "empty_talk_array", "board_unverified"}:
+        if reasons - {"missing", "ambiguous", "no_readable_events", "unknown_speaker", "missing_text", "empty_text", "empty_talk_array", "board_unverified", "enrollment_ui_unverified"}:
             lines.append("【本段存在待核的条件、跳转或选项】")
         lines.append("")
     for event in doc["events"]:

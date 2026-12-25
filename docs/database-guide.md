@@ -24,6 +24,8 @@
 | `db_QuestTree.db` | 批次连读的章节连接关系 |
 | `db_PhoneMsg.db`、`db_cgVedio.db` | 飞讯引用、视频字幕 |
 | `db_infodisplay.db`、`db_confirmbox.db`、`db_WriteLetter.db` | 信息板、确认框和静态信件 |
+| `db_TransitionPopup.db`、`db_ui_prefabTextItem.db` | 转场和提示文本、学生证候选界面的静态字段 |
+| `db_plot_audio.db` | 核对对白的语音事件引用，仅使用配置记录 |
 
 SQLite 以只读模式打开。演出与交互相关的库缺失时，可能只能显示标记或缺少补充内容。建议保留完整的 ConfigDB。运行 `python run.py inventory` 检查基础数据，再通过[批量导出](batch-export.md)核对实际任务。批次的 `sources.json` 记录输入摘要。
 

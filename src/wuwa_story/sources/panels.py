@@ -4,6 +4,43 @@ from .binary import Buffer
 from ..text import render_text
 
 
+def read_transition(board_id, db):
+    """BoardId indexes the row, not the numeric suffix of the localized keys."""
+    rows = [r for r in db.rows("db_TransitionPopup.db", "transitionpopup") if r["Id"] == board_id]
+    if len(rows) != 1:
+        raise ValueError("Missing or ambiguous transition popup")
+    blob = rows[0]["BinData"]
+    table = Buffer(blob).root()
+    layout = table.number(1)
+    keys = [table.text(2), table.text(3)]
+    if (table.number(0) != board_id or layout not in (1, 2) or not keys[0]
+            or (layout == 2 and keys[1])):
+        raise ValueError("Unexpected transition popup layout")
+    values = [db.texts.get(key) if key else "" for key in keys]
+    if any(key and not text for key, text in zip(keys, values)):
+        raise ValueError("Missing localized transition text")
+    return {"board_id": board_id, "layout": layout, "text_ids": keys,
+            "title": values[0], "body": values[1], "sha256": hashlib.sha256(blob).hexdigest(),
+            "source_table": "db_TransitionPopup.db/transitionpopup"}
+
+
+def student_card_fields(db):
+    """Static prefab text only. Neither placeholder strings nor profile values are dialogue."""
+    file = "db_ui_prefabTextItem.db"
+    if not db.has(file):
+        return []
+    fields = []
+    for row in db.rows(file, "prefabtextitem"):
+        blob = row["BinData"]
+        if b"UiView_AdmissionStudentCard/" not in blob:
+            continue
+        table = Buffer(blob).root()
+        path, key = table.text(2), table.text(3)
+        if path.startswith("UiView_AdmissionStudentCard/") and key.startswith("StudentCard_") and db.texts.get(key):
+            fields.append({"item_id": row["ItemId"], "path": path, "text_id": key, "text": db.texts[key]})
+    return fields
+
+
 def inspect_information(board_id, db):
     if type(board_id) is not int:
         raise ValueError('InformationView BoardId must be integer')

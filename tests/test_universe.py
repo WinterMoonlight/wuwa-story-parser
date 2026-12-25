@@ -53,6 +53,41 @@ class UniverseTests(unittest.TestCase):
             self.assertEqual(selector["projection"]["selected"], expected)
             self.assertEqual(sum(s["state_key"].endswith("_1_17") for s in doc["source"]["segments"]), 1)
 
+    def test_quotes_preserve_the_shared_speaker(self):
+        doc = self.engine.build(158800019)
+        lines = [e for e in doc["events"] if e.get("speaker_id") == 50161]
+        self.assertEqual([e["display_name"] for e in lines], [
+            "布兰特", "洛可可", "菲比", "赞妮", "珂莱塔", "夏空", "坎特蕾拉", "露帕", "尤诺", "奥古斯塔", "芙露德莉斯"])
+        evidence = [e["speaker_attribution"] for e in lines]
+        self.assertEqual([e["name"] for e in evidence if e["introduction_text_id"]], ["布兰特", "夏空"])
+        self.assertEqual(evidence[-1]["state_label"], "卡提西亚")
+        self.assertEqual(evidence[-1]["origin_speaker_id"], 750150)
+        self.assertEqual(len(evidence[-1]["origin_text_ids"]), 2)
+        self.assertTrue(all(not e["runtime_name_verified"] for e in evidence))
+        self.assertFalse(self.db.speakers.records[50161]["name"])
+
+    def test_transition_and_enrollment(self):
+        from wuwa_story.sources.panels import read_transition
+        doc = self.engine.build(165800000)
+        event, = (e for e in doc["events"] if e["kind"] == "transition_popup")
+        self.assertEqual(event["text_ids"], ["PlotTransitionPopup_5_Title", "PlotTransitionPopup_5_Text"])
+        self.assertEqual(read_transition(15, self.db)["text_ids"][0], "PlotTransitionPopup_5_Tips")
+        self.assertEqual(read_transition(24, self.db)["body"], "")
+        doc = self.engine.build(915000001)
+        index, = (i for i, e in enumerate(doc["events"]) if e["kind"] == "enrollment_summary")
+        self.assertEqual(doc["events"][index - 1]["text_id"], "Main_LahaiRoi_3_1_18_1")
+        self.assertEqual(doc["events"][index + 1]["kind"], "choice")
+        self.assertIn("学生证", doc["events"][index]["text"])
+        self.assertIn("enrollment_ui_unverified", {g["kind"] for g in doc["validation"]["gaps"]})
+
+    def test_voice_alias_is_separate_from_missing_source_text(self):
+        doc = self.engine.build(311000001)
+        line, = (e for e in doc["events"] if e.get("text_source") == "voice_alias")
+        self.assertEqual(line["text_id"], "Main_Linaxita_2_9_605_1")
+        self.assertIsNone(line["raw_text"])
+        self.assertEqual(line["resolved_text"], self.db.texts["Main_Linaxita_2_9_60_1"])
+        self.assertFalse(line["text_evidence"]["audio_verified"])
+
     def test_batch_reading(self):
         import json
         import tempfile
@@ -71,6 +106,8 @@ class UniverseTests(unittest.TestCase):
             self.assertEqual(refresh_reading(root, self.db), {"task_files": 145, "txt_changed": 0})
             self.assertEqual((root / "主线连读.txt").read_bytes(), before)
             audit = json.loads((root / "缺口归因.json").read_text("utf-8"))
+            self.assertEqual(sum(g["type_id"] == 1 for g in audit["records"]), 19)
+            self.assertEqual(len(audit["recovery_notes"]), 14)
             self.assertEqual(audit["states"], audit["verified_offsets"])
             missing = [g for g in audit["records"] if g["kind"] == "missing"]
             self.assertEqual(len({g["state_key"] for g in missing}), 10)

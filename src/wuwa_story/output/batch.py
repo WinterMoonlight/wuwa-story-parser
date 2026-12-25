@@ -2,6 +2,7 @@
 from collections import Counter
 from datetime import datetime
 
+from .audit import recovery_notes
 from .chapters import write_chapter_reading_index
 from .files import save, write_pair
 from .render import event_line
@@ -28,7 +29,7 @@ def export_reading(engine, output, quest_id=None, choices=None, context=None):
         raise ValueError("选项覆盖仅适用于单个任务")
     root = output / datetime.now().strftime("%Y%m%d_%H%M%S_%f") / "覆盖阅读版" if batch else output
     report = {"tasks": [], "chapter_task_orders": engine.orders}
-    blockers, extra = [], []
+    blockers, extra, notes = [], [], []
     for qid in ids:
         doc = engine.build(qid, choices, context)
         unused = set(choices or {}) - {e["choice_key"] for e in doc["route"]["choices"]}
@@ -39,6 +40,7 @@ def export_reading(engine, output, quest_id=None, choices=None, context=None):
         files = write_pair(folder, doc)
         if batch:
             extra.extend(supplements(doc))
+            notes.extend(recovery_notes(doc))
         counts = Counter(e["kind"] for e in doc["events"])
         gaps = doc["validation"]["gaps"]
         blockers.extend(dict(gap, quest_id=qid) for gap in gaps)
@@ -50,6 +52,6 @@ def export_reading(engine, output, quest_id=None, choices=None, context=None):
     if batch:
         write_chapter_reading_index(root, report, engine.db.chapter_tree())
         (root / "补充片段.txt").write_text("\n".join(extra), encoding="utf-8")
-        write_reports(root, report, blockers, source)
+        write_reports(root, report, blockers, source, notes)
         save(root / "sources.json", {"UniverseEditorConfig": source.hashes, "ConfigDB": engine.db.hashes()})
     return root

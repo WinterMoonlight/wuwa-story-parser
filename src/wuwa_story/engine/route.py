@@ -83,7 +83,7 @@ def controls(actions, context, gaps):
     return jump, end
 
 
-def project(items, key, group, choices, context, texts, speakers, preview=None, panel=None):
+def project(items, key, group, choices, context, texts, speakers, preview=None, panel=None, attribution=None):
     """Walk one ShowTalk. A menu can be revisited only while an untried choice remains."""
     positions = {item["Id"]: i for i, item in enumerate(items)}
     events, decisions, visited, gaps = [], [], [], []
@@ -128,7 +128,11 @@ def project(items, key, group, choices, context, texts, speakers, preview=None, 
                 gaps.append({"kind": "empty_text", "text_id": text_id})
                 events.append(dict(anchor, kind="marker", text="配置正文为空", text_id=text_id))
             if who and not display["name_source"].get("name") and not display["name_source"].get("configured_empty_name"):
-                gaps.append({"kind": "unknown_speaker", "id": who})
+                if attribution and raw and len(items) == 1:
+                    anchor["speaker_attribution"] = attribution
+                    display["display_name"] = attribution["name"]
+                else:
+                    gaps.append({"kind": "unknown_speaker", "id": who})
             if raw or (raw is None and item.get("message_type") not in (1, 2)):
                 events.append(dict(anchor, kind="dialogue", text_id=text_id, raw_text=raw,
                                    speaker_id=who, display_name=display["display_name"]))

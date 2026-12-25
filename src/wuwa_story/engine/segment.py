@@ -1,7 +1,9 @@
 """Project a flow state and its nested messages, movies and interaction panels."""
 from ..sources.captions import decode_captions
 from ..sources.controls import flow_key
-from ..sources.panels import inspect_confirm_box, inspect_information, read_letter
+from ..sources.panels import (inspect_confirm_box, inspect_information, read_letter,
+                             read_transition, student_card_fields)
+from .quotes import quote_attribution
 from .route import project, controls
 
 
@@ -25,9 +27,30 @@ def movie_events(act, db, gaps):
                  caption_id=x["caption_id"]) for x in result["captions"]]
 
 
-def panel_events(action, gaps, source, db):
+def panel_events(action, gaps, source, db, outline=None):
     kind, board_id = action["system_type"], action["board_id"]
     try:
+        if kind == 82 and db.has("db_TransitionPopup.db"):
+            board = read_transition(board_id, db)
+            action["board"] = board
+            if board["layout"] == 2:
+                return [{"kind": "system_tip", "id": board_id, "text_id": board["text_ids"][0],
+                         "text": board["title"]}]
+            return [{"kind": "transition_popup", "id": board_id, "text_ids": board["text_ids"],
+                     "title": board["title"], "body": board["body"]}]
+        if kind == 84 and board_id == 0 and action["id"] == 5000137 and outline:
+            key = outline["text_id"]
+            summary = (db.texts.get(key) or "").split("。", 1)[0]
+            if key == "Main_LahaiRoi_3_1_18_31" and "学生证" in summary and "沃斯" in summary:
+                fields = student_card_fields(db)
+                action["board"] = {"outline": outline, "candidate_prefab": "UiView_AdmissionStudentCard",
+                                   "source_table": "db_ui_prefabTextItem.db/prefabtextitem",
+                                   "static_fields": fields, "view_binding_verified": False,
+                                   "runtime_return_verified": False}
+                gaps.append({"kind": "enrollment_ui_unverified", "id": board_id,
+                             "system_type": kind, "outline_text_id": key})
+                return [{"kind": "enrollment_summary", "text_id": key, "text": summary + "。",
+                         "source": "talk_outline", "excerpt": True}]
         if kind == 5 and db.has("db_infodisplay.db"):
             board = inspect_information(board_id, db)
             action["board"] = board
@@ -71,8 +94,9 @@ def segment(source, db, entry, choices, context):
                      "index_status": state.get("index_status"), "index_offset": state.get("index_offset")})
         return result
     local = {"variables": dict(context.get("variables", {})), "items": context.get("items", {})}
+
     def panel(action, issues):
-        return panel_events(action, issues, source, db)
+        return panel_events(action, issues, source, db, act.get("outline"))
 
     for act in state["actions"]:
         if act["name"] in ("FinishFlow", "FinishState"):
@@ -95,7 +119,9 @@ def segment(source, db, entry, choices, context):
             events.append({"kind": "marker", "text": "过场演出", "asset": act["sequence"]})
         group = len(result["groups"]) + 1
         initial = {"variables": dict(local["variables"]), "items": local["items"]}
-        path = project(act["items"], key, group, choices, local, texts, speakers, panel=panel)
+        attribution = quote_attribution(ref, state["label"], act["items"], source, db)
+        path = project(act["items"], key, group, choices, local, texts, speakers,
+                       panel=panel, attribution=attribution)
         for gap in path["gaps"]:
             for index in gap.get("untried", []):
                 scenario = {"variables": dict(initial["variables"]), "items": initial["items"]}
