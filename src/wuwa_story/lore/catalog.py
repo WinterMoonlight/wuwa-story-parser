@@ -6,6 +6,7 @@ import re
 
 from ..sources.binary import Buffer
 from ..text import reading_markup
+from .recovery import LoreRecovery
 
 UNTITLED = "【名称待核】"
 
@@ -41,11 +42,42 @@ def substitute(template, arguments):
     return re.sub(r"\{([0-9]+)\}", replace, template)
 
 
+PARAMETER_SLOTS = {
+    "resonantchain": {"效果": 11},
+    "skill": {"技能描述": 18, "技能简述": 19, "补充描述": 21},
+}
+
+
+def expand_fields(row, fields):
+    """Preserve the localized templates alongside each field's own parameter vector."""
+    for name, slot in PARAMETER_SLOTS.get(row.table, {}).items():
+        field = fields[name]
+        if not re.search(r"\{\d+\}", field["text"]):
+            continue
+        args = row.blob.strings(slot)
+        field["arguments"] = args
+        if (not args and name == "补充描述" and field["key"] == fields["技能描述"]["key"]
+                and fields["技能描述"].get("arguments")):
+            args = fields["技能描述"]["arguments"]
+            field["resolved_arguments"] = args
+            field["parameter_evidence"] = dict(method="shared_skill_template", slot=18, field="技能描述")
+        field["rendered"] = substitute(field["text"], args)
+    if row.table == "phantomskill":
+        field = fields["技能说明"]
+        if re.search(r"\{\d+\}", field["text"]):
+            groups = [group.strings(0) for group in row.blob.tables(12)]
+            field["variants"] = [
+                dict(group=n, arguments=args, rendered=substitute(field["text"], args))
+                for n, args in enumerate(groups, 1)
+            ]
+
+
 class Catalog:
     def __init__(self, db):
         self.db = db
         self.tables = {}
         self.groups = {}
+        self.recovery = LoreRecovery(self)
 
     def rows(self, library, table):
         key = library, table
@@ -78,7 +110,10 @@ class Catalog:
 
     def section(self, row, label, slots, **meta):
         fields = {title: self.field(row.blob.text(slot)) for slot, title in slots.items()}
-        return {"label": label, "source": row.source(), "fields": fields, **meta}
+        part = {"label": label, "source": row.source(), "fields": fields, **meta}
+        self.recovery.annotate(row, part)
+        expand_fields(row, fields)
+        return part
 
 
 PROFILE = {2: "生日", 3: "性别", 4: "国家或地区", 5: "所属", 6: "简介", 7: "共鸣能力",
@@ -111,8 +146,8 @@ def role_sections(cat, row):
                 yield cat.section(child, label, {3: "标题", 4: "正文"}, sort=child.data["Sort"])
 
 
-def weapon_sections(cat, row):
-    data = cat.section(row, "武器", WEAPON, is_show=row.data["IsShow"])
+def weapon_sections(cat, row, label="武器"):
+    data = cat.section(row, label, WEAPON, is_show=row.data["IsShow"])
     yield data
     columns = [column.strings(0) for column in row.blob.tables(19)]
     resonance = row.blob.number(14)
@@ -122,8 +157,16 @@ def weapon_sections(cat, row):
     for level in sorted(levels, key=lambda r: r.data["Level"]):
         n = level.data["Level"]
         args = [values[n - 1] if 1 <= n <= len(values) else None for values in columns]
-        text = substitute(data["fields"]["效果"]["text"], args)
-        yield cat.section(level, f"谐振 {n} 阶", {3: "标题"}, level=n, arguments=args, rendered=text)
+        template = data["fields"]["效果"]["text"]
+        part = cat.section(level, f"谐振 {n} 阶", {3: "标题"}, level=n, arguments=args)
+        if None in args:
+            evidence = cat.recovery.stack_limit(level, template, columns, args)
+            if evidence:
+                args = args.copy()
+                args[evidence["index"]] = evidence["value"]
+                part.update(parameter_evidence=evidence, resolved_arguments=args)
+        part["rendered"] = substitute(template, args)
+        yield part
 
 
 def item_sections(cat, row):
@@ -141,8 +184,9 @@ def term_sections(cat, row):
     fields = section["fields"]
     fields["名称"] = cat.field(f"Term{row.id}_Title")
     fields["释义"] = cat.field(f"Term{row.id}_Desc")
-    args = row.blob.strings(3)
-    if args:
+    linked_args = cat.recovery.term(row, fields)
+    args = row.blob.strings(3) if linked_args is None else linked_args
+    if args or re.search(r"\{\d+\}", fields["释义"]["text"]):
         section.update(arguments=args, rendered=substitute(fields["释义"]["text"], args))
     yield section
 
@@ -172,7 +216,6 @@ LINKS = {
     "chiphandbook": ("infodisplay", "infodisplay", DISPLAY),
     "nounhandbook": ("infodisplay", "infodisplay", DISPLAY),
     "itemhandbook": ("item", "iteminfo", ITEM),
-    "weaponhandbook": ("weapon", "weaponconf", WEAPON),
     "monsterhandbook": ("monster_Info", "monsterinfo", MONSTER),
     "phantomfetterhandbook": ("phantom", "phantomfetter", FETTER),
 }
@@ -210,6 +253,8 @@ def sections(cat, row, label, reader):
         yield from reader(cat, row)
         return
     yield cat.section(row, label, reader)
+    if row.table == "weaponhandbook":
+        yield from weapon_sections(cat, cat.rows("weapon", "weaponconf")[row.id], "关联正文")
     if row.table in LINKS:
         library, target, slots = LINKS[row.table]
         yield cat.section(cat.rows(library, target)[row.id], "关联正文", slots)

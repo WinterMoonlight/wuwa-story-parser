@@ -66,15 +66,15 @@ class Table:
         pos = self.field(slot)
         return Table(self.buf, self.buf.target(pos)) if pos is not None else None
 
-    def _vector(self, slot):
+    def _vector(self, slot, width=4):
         pos = self.field(slot)
         if pos is None:
             return
         vector = self.buf.target(pos)
         count = self.buf.read(vector)
-        self.buf.check(vector + 4, count * 4)
+        self.buf.check(vector + 4, count * width)
         for i in range(count):
-            yield vector + 4 + 4 * i
+            yield vector + 4 + width * i
 
     def tables(self, slot):
         for pos in self._vector(slot):
@@ -82,6 +82,10 @@ class Table:
 
     def integers(self, slot):
         return [self.buf.read(pos, I32) for pos in self._vector(slot)]
+
+    def doubles(self, slot):
+        double = Struct("<d")
+        return [self.buf.read(pos, double) for pos in self._vector(slot, double.size)]
 
     def strings(self, slot):
         return [self._text_at(pos) for pos in self._vector(slot)]
