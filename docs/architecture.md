@@ -9,6 +9,9 @@
 ```mermaid
 flowchart TD
     CLI["cli.main"] --> DB["ConfigDB"]
+    CLI --> Local["LocalizedDB"]
+    Local --> Lore["lore.catalog · 配置关联与文本检索"]
+    Lore --> Export["lore.export · 分类合集、分条与报告"]
     CLI --> U["UniverseSource"]
     U --> C["回顾候选"]
     DB --> C

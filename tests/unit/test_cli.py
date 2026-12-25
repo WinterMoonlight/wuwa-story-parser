@@ -11,6 +11,14 @@ from wuwa_story.cli import main
 
 
 class CliTests(unittest.TestCase):
+    def test_version_without_game_data(self):
+        from wuwa_story import __version__
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output), self.assertRaises(SystemExit) as raised:
+            main(["--version"])
+        self.assertEqual(raised.exception.code, 0)
+        self.assertEqual(output.getvalue().strip(), f"wuwa-story-parser {__version__}")
+
     def test_redirected_help_uses_utf8_without_database(self):
         root = Path(__file__).resolve().parents[2]
         env = {**os.environ, 'PYTHONPATH': str(root / 'src'),

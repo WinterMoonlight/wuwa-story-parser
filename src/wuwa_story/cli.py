@@ -1,15 +1,19 @@
-"""Command line interface for the UniverseEditorConfig story engine."""
+"""Command line interface for story and world text exports."""
 import argparse
 import json
 from pathlib import Path
 import sqlite3
 import sys
 
+from . import __version__
+from .lore import CATEGORIES
 from .paths import DATABASE_DIR, OUTPUT_DIR, UNIVERSE_DIR
 
 
 def parser_for_cli():
-    parser = argparse.ArgumentParser(description="鸣潮剧情解析 · 4.0 配置格式", allow_abbrev=False)
+    parser = argparse.ArgumentParser(description="鸣潮剧情与世界观文本解析器 · 4.0 配置格式", allow_abbrev=False)
+    parser.add_argument("--version", action="version", version=f"wuwa-story-parser {__version__}",
+                        help="显示解析器版本")
     commands = parser.add_subparsers(dest="command", required=True)
 
     def command(name, help_text):
@@ -29,6 +33,13 @@ def parser_for_cli():
         if name == "export-recap":
             cmd.add_argument("--choices", type=Path, help="选项覆盖 JSON，索引从 0 开始")
 
+    lore = command("export-lore", "仅用 ConfigDB 导出世界观文本和角色档案（TXT 与 JSON）")
+    lore.add_argument("--category", choices=CATEGORIES, action="append",
+                      help="可重复指定，默认全部。" + "、".join(f"{k}={v}" for k, v in CATEGORIES.items()))
+    lore.add_argument("--id", type=int, help="按配置主键筛选，可与 --table 配合")
+    lore.add_argument("--table", help="只导出指定配置表，如 animalhandbook")
+    lore.add_argument("--split", action="store_true", help="额外按条目导出，批量角色档案默认分条")
+    lore.add_argument("--output", type=Path, default=OUTPUT_DIR / "世界观", help="批次父目录")
     command("inventory", "检查输入并统计任务、回顾、剧情状态与文本")
     refresh = command("refresh-reading", "从已有 JSON 刷新任务 TXT 和批次连读稿")
     refresh.add_argument("--batch", type=Path, required=True, help="覆盖阅读版或单任务输出目录")
@@ -66,6 +77,14 @@ def run(args):
     from .sources.config import ConfigDB
     from .sources.universe import UniverseSource
 
+    if args.command == "export-lore":
+        from .lore.export import export_lore
+        from .sources.config import LocalizedDB
+        root, counts = export_lore(LocalizedDB(DATABASE_DIR), args.output, args.category,
+                                   args.table, args.id, args.split)
+        print(root)
+        print(json.dumps(counts, ensure_ascii=False))
+        return
     if args.command == "export-review":
         from .output.review import export_review
         export_review(args.batch, args.review, args.output)

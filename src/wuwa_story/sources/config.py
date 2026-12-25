@@ -11,14 +11,15 @@ from .localization import load_texts, MAIN
 from .speakers import SpeakerResolver
 
 
-class ConfigDB:
+class LocalizedDB:
+    """Read-only configuration and MultiText access, independent of story data."""
+
     def __init__(self, root):
         self.root = Path(root).resolve()
         self._tables = {}
         self._files = {}
-        self.require(MAIN, "db_speaker.db", "zh-Hans/lang_speaker.db")
+        self.require(MAIN)
         self.texts, self.text_files, self.redirects = load_texts(self.root, self.rows)
-        self.speakers = SpeakerResolver.from_rows(self.rows, self.texts)
 
     def require(self, *files):
         missing = [name for name in files if not self.has(name)]
@@ -53,6 +54,13 @@ class ConfigDB:
         ordered = dict.fromkeys([*preferred, *files])
         return {name: sha256((self.root / name).read_bytes()).hexdigest()
                 for name in ordered if name in files}
+
+
+class ConfigDB(LocalizedDB):
+    def __init__(self, root):
+        super().__init__(root)
+        self.require("db_speaker.db", "zh-Hans/lang_speaker.db")
+        self.speakers = SpeakerResolver.from_rows(self.rows, self.texts)
 
     def voice_alias(self, key):
         """Require one canonical subtitle and an identical configuration before the ID tail."""

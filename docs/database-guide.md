@@ -1,6 +1,6 @@
 # 输入目录与数据来源
 
-解析器同时使用同一快照中的 ConfigDB 和 UniverseEditorConfig。目录位置见[快速开始](../README.md#快速开始)。输入文件留在本地，原始表名及文件名区分大小写。程序不会自动判定两个目录是否属于同一版本。
+剧情解析使用同一快照中的 ConfigDB 和 UniverseEditorConfig。[世界观文本](lore.md)只读取 ConfigDB。目录位置见[快速开始](../README.md#快速开始)。输入文件留在本地，原始表名及文件名区分大小写。程序不会自动判定两个目录是否属于同一版本。
 
 ## UniverseEditorConfig
 

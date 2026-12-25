@@ -1,14 +1,21 @@
-# 鸣潮剧情解析 · Wuwa Story Parser
+# 鸣潮剧情与世界观文本解析器 · Wuwa Story Parser
 
 [![Source checks](https://github.com/WinterMoonlight/wuwa-story-parser/actions/workflows/ci.yml/badge.svg)](https://github.com/WinterMoonlight/wuwa-story-parser/actions/workflows/ci.yml)
 ![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB)
 
-从本地《鸣潮》4.0 配置生成**按章幕排列的中文剧情阅读稿**。从序幕到第五章，所有任务都由同一套引擎解析。可以连续读主线，也可以单独导出一个任务，换个选项，比较后续对白。
+从本地《鸣潮》4.0 配置导出简体中文 TXT 和 JSON。可以从序幕连读到第五章，切换选项比较后续对白，也可以按角色、武器或物品 ID 查找背景故事。
 
-[快速开始](#快速开始) · [阅读导出结果](#阅读导出结果) · [核对补文与署名](#核对补文与署名) · [项目架构](#项目架构) · [从旧版升级](#从旧版升级) · [文档目录](docs/README.md)
+**0.2.0 新增世界观导出。** `export-lore` 支持九类资料，按分类、表名或 ID 筛选。已有剧情命令和 `4.0-reading-1` 文档格式保持兼容。
+
+[快速开始](#快速开始) · [导出世界观文本](#导出世界观文本) · [剧情阅读稿](#阅读导出结果) · [项目架构](#项目架构) · [文档目录](docs/README.md)
 
 > [!IMPORTANT]
 > 仓库仅提供解析器、文档、测试和虚构示例。请自行准备同一游戏版本的本地数据。解析器只读访问游戏配置，导出的剧情和原始资源均保留在本地。
+
+| 想读什么 | 需要准备 | 运行命令 | 从哪里开始读 |
+| --- | --- | --- | --- |
+| [角色档案与世界观](#导出世界观文本) | `ConfigDB/` | `python run.py export-lore` | 批次中的 `索引.md` |
+| [主线剧情](#阅读导出结果) | `ConfigDB/` 和 `UniverseEditorConfig/` | `python run.py export-reading-batch` | 覆盖阅读版中的 `主线连读索引.md` |
 
 还没准备好数据？可以先对照虚构任务《寻找灯塔》的 [TXT 阅读稿](examples/minimal-story.txt) 和 [JSON 任务文档](examples/minimal-story.json)，看看选项与对白如何对应。
 
@@ -19,12 +26,13 @@
 ```shell
 git clone https://github.com/WinterMoonlight/wuwa-story-parser.git
 cd wuwa-story-parser
+python run.py --version
 python run.py --help
 ```
 
-### 1. 准备 4.0 数据
+### 准备 4.0 数据
 
-将 FModel 导出的 `Client/Content/Aki/ConfigDB/` 和 `Client/Content/Aki/Config/UniverseEditorConfig/` 放在项目根目录。保留原目录结构、简中语言分库和文件原名，包括没有 `.bytes` 后缀的流程文件。
+只导出[世界观文本](#导出世界观文本)时，将 FModel 导出的 `Client/Content/Aki/ConfigDB/` 放在项目根目录即可。解析剧情还需准备同一快照中的 `Client/Content/Aki/Config/UniverseEditorConfig/`。保留原目录结构、简中语言分库和文件原名，包括没有 `.bytes` 后缀的流程文件。
 
 ```text
 wuwa-story-parser/
@@ -42,7 +50,41 @@ wuwa-story-parser/
 
 已有导出目录时，可以直接设置 [`WUWA_CONFIG_DB` 和 `WUWA_UNIVERSE_DIR`](docs/commands.md#路径配置)，无需复制文件。
 
-### 2. 检查输入并试读一个任务
+## 导出世界观文本
+
+首次使用可以先导出单个角色。以秧秧为例，打开终端打印目录中的 `角色档案.txt` 阅读故事，或在 `角色档案.json` 中按 `records[].sections[]` 查看文本键和来源。
+
+```shell
+python run.py export-lore --category roles --id 1402
+```
+
+每次运行都会在 `outputs/世界观/` 新建批次。默认按分类生成合集，批量角色档案还会按角色拆分。加上 `--split` 可为其他分类也生成分条文件。
+
+| 导出范围 | 命令 |
+| --- | --- |
+| 全部九类 | `python run.py export-lore` |
+| 武器与物品，逐件拆分 | `python run.py export-lore --category weapons --category items --split` |
+| 只看动物图鉴 | `python run.py export-lore --table animalhandbook` |
+
+### 4.0.0 快照覆盖范围
+
+| 分类 | 条目数 | 主要内容 |
+| --- | ---: | --- |
+| `roles` | 67 | 简介、鉴定与诊断报告、故事、珍贵之物、语音文字和服饰背景 |
+| `weapons` | 138 | 128 件武器的背景与各阶谐振效果、10 件武器投影 |
+| `items` | 2,548 | 物品用途、背景、获得说明和关联资料 |
+| `handbook` | 1,105 | 十类图鉴共 1,061 条，另有 44 条敌人补充资料 |
+| `records` | 832 | 可阅读文件、调查记录和资料面板 |
+| `terms` | 700 | 术语标题、释义和参数 |
+| `cards` | 88 | 羁旅印章与获取提示 |
+| `chains` | 378 | 共鸣链节点和效果 |
+| `skills` | 642 | 技能描述、简述和补充说明 |
+
+本地快照共 **6,498 条顶层记录**，不同分类可引用相同文本。静态配置可能包含未解锁的内容。打开 `核对报告.json` 可区分未配置、空文本、缺失的简中键和未能展开的参数。详见[世界观字段与核对方法](docs/lore.md)。
+
+## 导出剧情阅读稿
+
+### 检查剧情输入并试读一个任务
 
 先用 `inventory` 检查任务、回顾和剧情状态的数量，再导出第五章序幕。成功后，打开 `outputs/sample/` 中同名的 TXT 和 JSON，前者用于阅读，后者用于追查每段内容的来源。
 
@@ -51,7 +93,7 @@ python run.py inventory
 python run.py export-recap --quest-id 120000001 --output outputs/sample
 ```
 
-### 3. 批量导出主线与补充任务
+### 批量导出主线与补充任务
 
 ```shell
 python run.py export-reading-batch
@@ -59,7 +101,7 @@ python run.py export-reading-batch
 
 批量命令处理 Type1 和 Type15 两类记录。每次运行都会在 `outputs/主线批量/` 下新建批次。打开终端打印的 `<批次>/覆盖阅读版/` 目录即可阅读。
 
-## 阅读导出结果
+### 阅读导出结果
 
 | 想做什么 | 打开哪个文件 |
 | --- | --- |
@@ -94,6 +136,9 @@ python run.py export-reading-batch
 ```mermaid
 flowchart LR
     DB["ConfigDB"] --> Text["简中文本与角色名"]
+    DB --> Lore["角色、装备、图鉴等配置"]
+    Text --> Lore
+    Lore --> Catalog["世界观 TXT / JSON 与核对报告"]
     Files["UniverseEditorConfig"] --> Tree["任务树与剧情状态"]
     Tree --> Route["回顾排序、条件与跳转"]
     Text --> Route
@@ -103,11 +148,12 @@ flowchart LR
     Doc --> Audit["补充片段与缺口归因"]
 ```
 
-程序只读取 4.0 的数据结构。早期章节也从当前快照重建。每个任务通过同一个 [StoryEngine](src/wuwa_story/engine/story.py) 生成 [任务文档](src/wuwa_story/model.py)，TXT、JSON 和批量报告从这份文档取数。
+程序只读取 4.0 的数据结构。早期章节也从当前快照重建。每个任务通过同一个 [StoryEngine](src/wuwa_story/engine/story.py) 生成[任务文档](src/wuwa_story/model.py)。世界观导出共用本地化读取器，按配置引用关联各表，无需运行任务树。
 
 | 目录 | 职责 |
 | --- | --- |
 | [sources/](src/wuwa_story/sources/) | 读取两个输入目录，解码任务、动作、文本、角色和字幕 |
+| [lore/](src/wuwa_story/lore/) | 关联世界观资料、展开谐振参数、生成分类合集、分条文件与核对报告 |
 | [engine/](src/wuwa_story/engine/) | 排列流程、执行选项和跳转、记录未决分支 |
 | [output/](src/wuwa_story/output/) | 写出任务文件、连读索引、补充片段、缺口与审查报告 |
 
@@ -116,7 +162,7 @@ flowchart LR
 ## 从旧版升级
 
 - 要让已有阅读稿包含新的署名、转场和补文，请重新运行 `python run.py export-reading-batch`。`refresh-reading` 只使用已有 JSON，不会重新解析游戏配置。
-- 当前分支只支持 4.0 数据结构。请从脚本中移除 `--source`，同时准备好两个[输入目录](docs/database-guide.md)。
+- 当前分支只支持 4.0 数据结构。请从脚本中移除 `--source`，并按命令准备[输入目录](docs/database-guide.md)。
 - 导出单任务时显式传入 `export-recap --quest-id <ID>`。批量导出使用 `export-reading-batch`。两者都生成阅读草稿，沿用 `4.0-reading-1` 文档格式。
 - 旧版严格解析命令 `export-task` 和 `export-mainline` 已移除。需要复现 3.8 数据的解析结果时，可使用[重构前的版本](https://github.com/WinterMoonlight/wuwa-story-parser/tree/0d8824b8f116785f77ea21cf2d3659927585ee2d)。
 

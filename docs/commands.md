@@ -2,6 +2,17 @@
 
 在源码根目录运行 `python run.py`。安装后可用 `wuwa-story`，设置 `PYTHONPATH=src` 后可用 `python -m wuwa_story`。
 
+## 导出世界观文本
+
+```shell
+python run.py export-lore
+python run.py export-lore --category roles --id 1402
+python run.py export-lore --category weapons --category items --split --output outputs/装备与物品
+python run.py export-lore --table nounhandbook --id 133001001
+```
+
+只需 ConfigDB。可重复指定 `--category`，还可按顶层表名和配置 ID 筛选。每次都新建批次，默认按分类生成 TXT 与 JSON。详见[表名、分条选项与数据口径](lore.md)。
+
 ## 生成阅读稿
 
 ```shell
