@@ -2,6 +2,10 @@
 from .binary import U8, U16
 
 
+def flow_key(flow):
+    return f'{flow["FlowListName"]}_{flow["FlowId"]}_{flow["StateId"]}'
+
+
 def reference(t):
     return {"FlowListName": t.text(0), "FlowId": t.number(1), "StateId": t.number(2)}
 

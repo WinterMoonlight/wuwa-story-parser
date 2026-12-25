@@ -18,6 +18,6 @@
 | 带明确缺口可阅读 | 主要文本可读，待核范围和位置有说明 |
 | 仍是材料 | 缺少关键正文或必要顺序，尚不足以形成可读主干 |
 
-`mainline_reading.status` 是程序输出的草稿状态。人工审查记录单独绑定任务 ID 与源 JSON、TXT 的 SHA-256。`accepted=true` 用于通过单任务人工阅读审查的记录。若需要章幕级验收，应同时检查该幕所有任务及相邻衔接。
+`validation.status` 是程序输出的草稿状态。人工审查记录单独绑定任务 ID 与源 JSON、TXT 的 SHA-256。`validation.reading_acceptance.accepted=true` 用于通过单任务人工阅读审查的记录。若需要章幕级验收，应同时检查该幕所有任务及相邻衔接。
 
-使用 `export-review` 可以按已保存的审查记录生成阅读审查版。见[命令参考](commands.md#生成阅读审查版)。已有审查样例和专题证据见[文档目录](README.md)。
+使用 `export-review` 可以按已保存的审查记录生成阅读审查版。见[命令参考](commands.md#生成阅读审查版)。旧批次的审查记录仅供历史核对，不能用于新批次。专题证据见[文档目录](README.md)。

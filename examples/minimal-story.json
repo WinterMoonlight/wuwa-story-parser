@@ -1,12 +1,120 @@
 {
   "example_only": true,
-  "description": "虚构的格式示意，不是游戏文本，也不是解析器的完整输出模式。",
+  "schema_version": "4.0-reading-1",
   "quest_id": 1,
   "title": "示例：寻找灯塔",
-  "route": {"gender": "female", "choices": []},
+  "classification": {
+    "chapter": {
+      "chapter": "示例",
+      "section": "序章",
+      "act": "灯塔",
+      "chapter_title": "示例",
+      "id": 12,
+      "folder": "示例/0012_序章_灯塔"
+    },
+    "type_id": 1
+  },
+  "source": {
+    "segments": [
+      {
+        "entry": {
+          "Flow": {
+            "FlowListName": "demo",
+            "FlowId": 1,
+            "StateId": 1
+          },
+          "hint": "",
+          "callers": [],
+          "excluded": false
+        },
+        "state_key": "demo_1_1",
+        "gaps": [],
+        "event_start": 0,
+        "event_end": 3
+      }
+    ]
+  },
+  "route": {
+    "basis": "handbook",
+    "context": {},
+    "choices": [
+      {
+        "state_key": "demo_1_1",
+        "talk_group": 1,
+        "talk_id": 1,
+        "offset": 1,
+        "kind": "choice",
+        "choice_key": "demo_1_1:1",
+        "selected_index": 0,
+        "options": [
+          {
+            "index": 0,
+            "text_id": "yes",
+            "text": "我去看看。",
+            "available": true
+          },
+          {
+            "index": 1,
+            "text_id": "no",
+            "text": "稍后再来。",
+            "available": true
+          }
+        ]
+      }
+    ]
+  },
   "events": [
-    {"kind": "dialogue", "display_name": "守望人", "text": "灯塔就在前方。"},
-    {"kind": "choice", "display_name": "漂泊者", "text": "我去看看。"},
-    {"kind": "narration", "display_name": "旁白", "text": "她沿着石阶走向灯塔。"}
-  ]
+    {
+      "state_key": "demo_1_1",
+      "talk_group": 1,
+      "talk_id": 1,
+      "offset": 1,
+      "kind": "dialogue",
+      "text_id": "intro",
+      "raw_text": "灯塔就在前方。",
+      "speaker_id": 1,
+      "display_name": "守望人"
+    },
+    {
+      "state_key": "demo_1_1",
+      "talk_group": 1,
+      "talk_id": 1,
+      "offset": 1,
+      "kind": "choice",
+      "choice_key": "demo_1_1:1",
+      "selected_index": 0,
+      "options": [
+        {
+          "index": 0,
+          "text_id": "yes",
+          "text": "我去看看。",
+          "available": true
+        },
+        {
+          "index": 1,
+          "text_id": "no",
+          "text": "稍后再来。",
+          "available": true
+        }
+      ]
+    },
+    {
+      "state_key": "demo_1_1",
+      "talk_group": 1,
+      "talk_id": 2,
+      "offset": 2,
+      "kind": "dialogue",
+      "text_id": "end",
+      "raw_text": "她沿着石阶走向灯塔。",
+      "speaker_id": 0,
+      "display_name": "旁白"
+    }
+  ],
+  "unordered_attachments": [],
+  "validation": {
+    "status": "reading_draft",
+    "runtime_verified": false,
+    "uninterpreted_action_tags": {},
+    "gaps": []
+  }
 }

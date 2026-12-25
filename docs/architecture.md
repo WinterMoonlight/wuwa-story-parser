@@ -1,6 +1,6 @@
 # 程序运行架构
 
-[命令参考](commands.md) · [4.0 阅读稿与证据字段](reading40.md) · [3.8 语料格式](corpus-format.md) · [源码目录](../src/wuwa_story/)
+[命令参考](commands.md) · [4.0 阅读稿与证据字段](reading40.md) · [任务文档](corpus-format.md) · [源码目录](../src/wuwa_story/)
 
 ## 命令走向
 
@@ -8,23 +8,23 @@
 
 ```mermaid
 flowchart TD
-    CLI["cli.main"] --> U["4.0 · UniverseSource"]
-    CLI --> L["3.8 · Snapshot"]
-    U --> C["candidates.collect"]
-    L --> C
-    C --> Raw["回顾候选与引用报告"]
-    U --> R["reading40.build"]
-    R --> P["route40.project"]
-    P --> E["reading40.export_reading"]
-    L --> Old["Exporter / recap_backbone"]
-    Old --> W["write_result"]
-    E --> Pair["每任务 TXT + JSON"]
-    W --> Pair
-    E --> Gap["gap_audit.audit"]
-    Pair --> Index["批量导出时生成连读索引"]
+    CLI["cli.main"] --> DB["ConfigDB"]
+    CLI --> U["UniverseSource"]
+    U --> C["回顾候选"]
+    DB --> C
+    DB --> Engine["StoryEngine.build"]
+    U --> Engine
+    Engine --> S["schedule · 回顾与任务树"]
+    S --> Segment["segment · 演出与对白组"]
+    Segment --> Route["route · 条件与跳转"]
+    Route --> Doc["ReadingDocument"]
+    Doc --> Write["任务 JSON 和 TXT"]
+    Write --> Index["章节排序与连读"]
+    Doc --> Report["覆盖统计与缺口归因"]
+    Write --> Review["刷新与人工审查"]
 ```
 
-阅读和候选命令通过 `--source` 选择读取器。自动判断时，`ConfigDB/db_QuestData.db` 是旧版标志，同时存在 `UniverseEditorConfig/` 时要求明确选择。两种格式都需要 ConfigDB 中的本地化数据。路径由 [paths.py](../src/wuwa_story/paths.py) 统一解析，选择读取器不会替换数据路径。
+读取器与执行引擎分别持有当前运行的数据。模块导入不打开数据库，也不创建目录。候选导出直接检查回顾引用。单任务与批量阅读调用同一个 [StoryEngine.build](../src/wuwa_story/engine/story.py)，共用只读索引，每次任务执行都独立创建节点和局部变量。目录设置见[路径配置](commands.md#路径配置)。
 
 ## 一次 4.0 导出怎么运行
 
@@ -34,23 +34,23 @@ flowchart TD
 
 每个剧情状态由 `(FlowListName, FlowId, StateId)` 定位。对象表给出状态位置，FLWH 文件头另有一套偏移索引，可以独立核对。遇到多个同键对象时，`lookup` 返回全部位置并标记歧义。
 
-[database.py](../src/wuwa_story/database.py) 以只读方式打开 SQLite。[localization.py](../src/wuwa_story/sources/localization.py) 按 `RedirectDbIndex` 查简中分库。[speakers.py](../src/wuwa_story/speakers.py) 解析说话人。文本键不存在、配置正文为空和名称待核分别保留。
+[ConfigDB](../src/wuwa_story/sources/config.py) 以只读方式打开 SQLite。[localization.py](../src/wuwa_story/sources/localization.py) 按 `RedirectDbIndex` 查简中分库。[speakers.py](../src/wuwa_story/sources/speakers.py) 解析说话人。文本键不存在、配置正文为空和名称待核分别保留。
 
 ### 2. 确定任务中的流程顺序
 
 [task_tree.py](../src/wuwa_story/sources/task_tree.py) 递归展开任务树，收集接取、进入、完成条件、交互和结束动作里的流程调用。节点保留父子关系、路径和原文件偏移。
 
-[reading40.py](../src/wuwa_story/reading40.py) 的 `schedules` 优先使用任务自己的回顾。多个任务共享回顾时，`chapter_windows` 结合连续的任务提示和流程归属划分范围。没有可用回顾时，采用任务树草稿。玩法调用、飞讯和额外流程只有在证据足以定位时才插入正文。
+[schedule.py](../src/wuwa_story/engine/schedule.py) 的 `schedules` 优先使用任务自己的回顾。多个任务共享回顾时，`chapter_windows` 结合连续的任务提示和流程归属划分范围。没有可用回顾时，采用任务树草稿。玩法调用、飞讯和额外流程只有在证据足以定位时才插入正文。
 
 ### 3. 解析对白与分支
 
-[controls.py](../src/wuwa_story/sources/controls.py) 解码动作、对白、选项和跳转。[route40.py](../src/wuwa_story/route40.py) 的 `project` 在当前对白组内按节点 ID 执行跳转，记录访问顺序、选项和结束原因。选项条件分为成立、不成立、未知。所有可行选项都依赖未知值时，分别保留后续情景。
+[controls.py](../src/wuwa_story/sources/controls.py) 解码动作、对白、选项和跳转。[route.py](../src/wuwa_story/engine/route.py) 的 `project` 在当前对白组内按节点 ID 执行跳转，记录访问顺序、选项和结束原因。选项条件分为成立、不成立、未知。所有可行选项都依赖未知值时，分别保留后续情景。
 
-`reading40.segment` 处理字幕、面板、信件和过场标记。局部变量写入只有在能唯一确定紧邻的后继条件分支时，才用于排除其他路径。并行玩法和外部状态仍可能影响实机结果。
+[segment.py](../src/wuwa_story/engine/segment.py) 处理字幕、面板、信件和过场标记。局部变量写入只有在能唯一确定紧邻的后继条件分支时，才用于排除其他路径。并行玩法和外部状态仍可能影响实机结果。
 
 ### 4. 写出结果并追查缺口
 
-`export_reading` 将每个任务写成一对 TXT 和 JSON。批量模式另调用 [chapter_reading_index.py](../src/wuwa_story/chapter_reading_index.py) 排列章幕，再按索引生成连读稿。[gap_audit.py](../src/wuwa_story/gap_audit.py) 按所选路线中的出现次数汇总待核记录。
+`export_reading` 将每个任务写成一对 TXT 和 JSON。批量模式另调用 [chapters.py](../src/wuwa_story/output/chapters.py) 排列章幕，按同一顺序生成索引与连读稿。[audit.py](../src/wuwa_story/output/audit.py) 按所选路线中的出现次数汇总待核记录。
 
 | 要回答的问题 | 从哪里查 |
 | --- | --- |
@@ -59,15 +59,15 @@ flowchart TD
 | 为什么回顾中的某段没有出现在正文 | 检查 `unordered_attachments`、`conditional_alternatives` 和 `validation.gaps` |
 | 缺状态还是读取失败 | 在 `缺口归因.json` 查任务 ID 与状态键，核对对象表和索引证据。批次输入摘要见 `sources.json` |
 
-## 共用的候选导出
+## 候选导出
 
-[candidates.py](../src/wuwa_story/candidates.py) 通过两种读取器共有的 `quests`、`books`、`lookup` 和 `inventory` 核对回顾引用。4.0 候选列出 ShowTalk 的原始正文键，另存槽 9。阅读稿有条件地使用备用键。候选导出不执行选项、条件和跳转。
+[candidates.py](../src/wuwa_story/candidates.py) 通过 UniverseSource 的 `quests`、`books`、`lookup` 和 `inventory` 核对回顾引用。4.0 候选列出 ShowTalk 的原始正文键，另存槽 9。阅读稿有条件地使用备用键。候选导出不执行选项、条件和跳转。
 
 `report.json` 中的 `selected` 是任务数，`matched`、`missing`、`ambiguous` 按回顾引用次数统计，`candidates` 按非空正文键出现次数统计。无回顾的任务也可能通过任务树触发对白。
 
-## 3.8 的执行与阅读路径
 
-1. [Snapshot](../src/wuwa_story/sources/legacy.py) 在批次内缓存 SQLite 行及任务、节点、回顾和状态索引。严格和覆盖阶段共享这些索引，`batch.Snapshot` 仍可导入。
-2. 严格命令由 [Exporter](../src/wuwa_story/export_task.py) 检查任务结构、流程和选项。覆盖导出由 [reading_batch.py](../src/wuwa_story/reading_batch.py) 组织，必要时用 [recap_backbone.py](../src/wuwa_story/recap_backbone.py) 逐段恢复回顾主干。
-3. `dependencies.py` 和 `task_flows.py` 记录节点调用与完成关系。[reading_cases/](../src/wuwa_story/reading_cases/) 保存依赖特定任务配置的补充规则。
-4. `write_result` 保存 JSON，[mainline_reading.py](../src/wuwa_story/mainline_reading.py) 选取 TXT 展示内容并保留指向原事件的路径。批量导出再建立连读索引。具体规则见[任务节点与对白选择](selection.md)。
+## 输出契约
+
+[model.py](../src/wuwa_story/model.py) 定义 `ReadingDocument` 和校验规则。写出、审查和刷新时检查任务标识、各段事件范围与选择记录。原始动作与运行假设仍分别保留在 `source` 与 `route`。阅读稿不会因格式校验通过而被标注为实机验证。
+
+[refresh.py](../src/wuwa_story/output/refresh.py) 复用已有 JSON，刷新批次前检查章节树哈希。[review.py](../src/wuwa_story/output/review.py) 在生成新文件前核对每一条人工审查记录对应的 JSON 与 TXT 摘要。

@@ -4,9 +4,8 @@ import unittest
 import os
 import subprocess
 import sys
-from types import ModuleType
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
 from wuwa_story.cli import main
 
@@ -35,9 +34,22 @@ class CliTests(unittest.TestCase):
         self.assertEqual(raised.exception.code, 2)
 
     def test_review_dispatch_preserves_paths(self):
-        # Test dispatch without importing the database-backed review implementation.
-        review = ModuleType('wuwa_story.reading_review')
-        export = review.export_review = Mock()
-        with patch.dict('sys.modules', {'wuwa_story.reading_review': review}):
+        with patch('wuwa_story.output.review.export_review') as export, contextlib.redirect_stdout(io.StringIO()):
             main(['export-review','--batch','batch','--review','review.json','--output','out'])
-        export.assert_called_once_with(Path('batch'),Path('review.json'),Path('out'))
+        export.assert_called_once_with(Path('batch'), Path('review.json'), Path('out'))
+
+    def test_reject_inapplicable_options(self):
+        for args in (['export-recap'], ['export-candidates', '--context', 'foo'],
+                     ['export-reading-batch', '--choices', 'foo'], ['export-task'],
+                     ['export-reading-batch', '--source', 'legacy']):
+            with self.subTest(args=args), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                main(args)
+
+    def test_missing_database_does_not_create_a_file(self):
+        from tempfile import TemporaryDirectory
+        with TemporaryDirectory() as directory, patch("wuwa_story.cli.DATABASE_DIR", Path(directory)):
+            errors = io.StringIO()
+            with contextlib.redirect_stderr(errors), self.assertRaises(SystemExit):
+                main(["inventory"])
+            self.assertIn("ConfigDB", errors.getvalue())
+            self.assertEqual(list(Path(directory).iterdir()), [])

@@ -6,7 +6,6 @@ from types import SimpleNamespace
 
 from wuwa_story.candidates import collect, render
 from wuwa_story.sources.binary import Buffer
-from wuwa_story.sources.legacy import Snapshot
 from wuwa_story.sources.localization import load_texts, MAIN, SHARDS
 from wuwa_story.sources.universe import UniverseSource, flow_name
 
@@ -38,7 +37,7 @@ class BinaryTests(unittest.TestCase):
             self.assertEqual(flow_name(Path(filename)), "name_2.7")
 
     def test_missing_state_requires_independent_index_evidence(self):
-        from wuwa_story.gap_audit import classify
+        from wuwa_story.output.audit import classify
         # Flow 0 has two slots. Only the first points to an object.
         buf = Buffer(b"FLWH" + struct.pack("<8I", 36, 0, 0, 1, 28, 2, 48, 0) + bytes(24))
         self.assertEqual(UniverseSource.header_entry(buf, 0, 0), ("present", 48))
@@ -55,6 +54,7 @@ class BinaryTests(unittest.TestCase):
         source = UniverseSource.__new__(UniverseSource)
         ref = {"FlowListName": "a", "FlowId": 2, "StateId": 3}
         source.states = {}
+        source.flow_headers = {}
         self.assertEqual(source.lookup(ref)["status"], "missing")
         hit = SimpleNamespace(buf=SimpleNamespace(name="a"), pos=16)
         source.states[("a", 2, 3)] = [hit, hit]
@@ -78,19 +78,16 @@ class SourceTests(unittest.TestCase):
             self.assertEqual(counts, {2: 1})
             self.assertEqual(files, [MAIN, SHARDS[2]])
 
-    def test_legacy_reader_and_candidate_contract(self):
+    def test_candidate_contract(self):
         ref = {"FlowListName": "a", "FlowId": 2, "StateId": 3}
-        actions = [{"Name": "ShowTalk", "Params": {"TalkItems": [{"WhoId": 2, "TidTalk": "x"}]}},
-                   {"Name": "JumpTalk"}]
-        data = {"questdata": [{"QuestId": 5, "BinData": {"Id": 5, "TidName": "q", "Type": 1}}],
-                "plothandbookconfig": [{"QuestId": 5, "BinData": [{}, {"Flow": ref}]}],
-                "flowstate": [{"StateKey": "a_2_3", "BinData": actions}],
-                "questnodedata": [{"Key": "5_1", "BinData": {"Id": 1}}]}
-        source = Snapshot(lambda file, table: data[table], lambda blob: [(0, blob)])
-        self.assertIs(source.nodes, source.nodes)
-        self.assertEqual(source.nodes[5], [{"Id": 1}])
+        from copy import deepcopy
+        state = {"status": "matched", "actions": [
+            {"kind": "talk_candidates", "items": [{"WhoId": 2, "TidTalk": "x"}]},
+            {"kind": "unknown", "tag": 201}]}
+        source = SimpleNamespace(quests={5: {"TidName": "q"}}, books={5: [{"Flow": ref}]},
+                                 lookup=lambda key: deepcopy(state))
         doc = collect(source, 5, {"x": "line", "q": "title"}, {2: {"name": "A"}})
         self.assertEqual(doc["status"], "candidates_only")
         self.assertEqual(doc["counts"], {"matched": 1, "candidates": 1, "unknown_actions": 1})
         self.assertIn("A：line", render(doc))
-        self.assertNotIn("text", actions[0]["Params"]["TalkItems"][0])
+        self.assertNotIn("text", state["actions"][0]["items"][0])

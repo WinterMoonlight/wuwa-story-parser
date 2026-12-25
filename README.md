@@ -3,12 +3,14 @@
 [![Source checks](https://github.com/WinterMoonlight/wuwa-story-parser/actions/workflows/ci.yml/badge.svg)](https://github.com/WinterMoonlight/wuwa-story-parser/actions/workflows/ci.yml)
 ![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB)
 
-从本地《鸣潮》游戏配置生成**按章幕排列的中文剧情阅读稿**。可以从序幕一路读下去，也可以挑出一个任务，换个选项，看看后续对白如何变化。
+从本地《鸣潮》4.0 配置生成**按章幕排列的中文剧情阅读稿**。从序幕到第五章，所有任务都由同一套引擎解析。可以连续读主线，也可以单独导出一个任务，换个选项，比较后续对白。
 
-[快速开始](#快速开始) · [阅读导出结果](#阅读导出结果) · [项目架构](#项目架构) · [文档目录](docs/README.md) · [虚构阅读稿示例](examples/minimal-story.txt)
+[快速开始](#快速开始) · [阅读导出结果](#阅读导出结果) · [项目架构](#项目架构) · [从旧版升级](#从旧版升级) · [文档目录](docs/README.md)
 
 > [!IMPORTANT]
 > 仓库仅提供解析器、文档、测试和虚构示例。请自行准备同一游戏版本的本地数据。解析器只读访问游戏配置，导出的剧情和原始资源均保留在本地。
+
+还没准备好数据？可以先对照虚构任务《寻找灯塔》的 [TXT 阅读稿](examples/minimal-story.txt) 和 [JSON 任务文档](examples/minimal-story.json)，看看选项与对白如何对应。
 
 ## 快速开始
 
@@ -40,21 +42,22 @@ wuwa-story-parser/
 
 已有导出目录时，可以直接设置 [`WUWA_CONFIG_DB` 和 `WUWA_UNIVERSE_DIR`](docs/commands.md#路径配置)，无需复制文件。
 
-### 2. 试读一个任务
+### 2. 检查输入并试读一个任务
 
-用第五章序幕检查输入。成功后，打开 `outputs/sample/` 中同名的 TXT 和 JSON，前者用于阅读，后者用于追查每段内容的来源。
-
-```shell
-python run.py export-recap --source universe --quest-id 120000001 --output outputs/sample
-```
-
-### 3. 导出全部阅读稿
+先用 `inventory` 检查任务、回顾和剧情状态的数量，再导出第五章序幕。成功后，打开 `outputs/sample/` 中同名的 TXT 和 JSON，前者用于阅读，后者用于追查每段内容的来源。
 
 ```shell
-python run.py export-reading-batch --source universe
+python run.py inventory
+python run.py export-recap --quest-id 120000001 --output outputs/sample
 ```
 
-终端会打印本次导出的目录。默认路径为 `outputs/主线批量/<批次>/覆盖阅读版/`，每次批量导出都会创建新目录。
+### 3. 批量导出主线与补充任务
+
+```shell
+python run.py export-reading-batch
+```
+
+批量命令处理 Type1 和 Type15 两类记录。每次运行都会在 `outputs/主线批量/` 下新建批次。打开终端打印的 `<批次>/覆盖阅读版/` 目录即可阅读。
 
 ## 阅读导出结果
 
@@ -70,6 +73,8 @@ python run.py export-reading-batch --source universe
 
 **排查缺口。** 用 `python run.py export-candidates --quest-id 120000001` 对照回顾配置中的原始候选。候选按配置顺序列出，未执行条件和跳转。具体核对方法见[缺口归因](docs/reading40.md#如何复核缺口)。
 
+**复用已有导出。** [刷新阅读稿](docs/commands.md#刷新阅读稿)可以从 JSON 重建 TXT，保留原先的选择。需要人工核对的任务可以另存为[审查版](docs/commands.md#生成阅读审查版)。
+
 > [!NOTE]
 > 在 4.0.0 本地快照中，90 条 Type1 记录均有对白，其中 85 条进入 46 幕连读。其余为追月节任务与乘霄山总回顾。阅读稿采用配置支持的一条路线，实机时序和部分交互仍待核验。详见[验证结果与限制](docs/status.md)。
 
@@ -81,27 +86,35 @@ flowchart LR
     Files["UniverseEditorConfig"] --> Tree["任务树与剧情状态"]
     Tree --> Route["回顾排序、条件与跳转"]
     Text --> Route
-    Route --> Read["任务 TXT / JSON"]
+    Route --> Doc["统一任务文档"]
+    Doc --> Read["任务 TXT / JSON"]
     Read --> Index["主线连读与章节索引"]
-    Route --> Audit["补充片段与缺口归因"]
+    Doc --> Audit["补充片段与缺口归因"]
 ```
 
-4.0 由 [sources](src/wuwa_story/sources/) 读取配置，[reading40.py](src/wuwa_story/reading40.py) 组织任务和回顾，[route40.py](src/wuwa_story/route40.py) 处理选项与跳转，[gap_audit.py](src/wuwa_story/gap_audit.py) 汇总待核证据。各模块的输入、输出和旧版调用关系见[运行架构](docs/architecture.md)。
+程序只读取 4.0 的数据结构。早期章节也从当前快照重建。每个任务通过同一个 [StoryEngine](src/wuwa_story/engine/story.py) 生成 [任务文档](src/wuwa_story/model.py)，TXT、JSON 和批量报告从这份文档取数。
 
-### 版本兼容
+| 目录 | 职责 |
+| --- | --- |
+| [sources/](src/wuwa_story/sources/) | 读取两个输入目录，解码任务、动作、文本、角色和字幕 |
+| [engine/](src/wuwa_story/engine/) | 排列流程、执行选项和跳转、记录未决分支 |
+| [output/](src/wuwa_story/output/) | 写出任务文件、连读索引、补充片段、缺口与审查报告 |
 
-| 本地数据 | 输入 | 可用命令 |
-| --- | --- | --- |
-| [4.0](docs/reading40.md) | `ConfigDB` + `UniverseEditorConfig` | `export-recap`、`export-reading-batch`、`export-candidates` |
-| [3.8](docs/commands.md) | 含旧版任务库的 `ConfigDB` | 上述命令，另支持严格解析、审查和刷新 |
+[运行架构](docs/architecture.md) · [命令参考](docs/commands.md) · [JSON 字段](docs/corpus-format.md)
 
-只存在一种格式时可省略 `--source`。同时检测到两种格式时，用 `--source universe` 或 `--source legacy` 选择读取器，并确认数据来自同一版本。两版 JSON 结构不同，程序读取前请对照 [4.0 字段](docs/reading40.md#json-与报告)和 [3.8 字段](docs/corpus-format.md)。
+## 从旧版升级
+
+- 当前分支只支持 4.0 数据结构。请从脚本中移除 `--source`，同时准备好两个[输入目录](docs/database-guide.md)。
+- 导出单任务时显式传入 `export-recap --quest-id <ID>`。批量导出使用 `export-reading-batch`。两者都生成阅读草稿，沿用 `4.0-reading-1` 文档格式。
+- 旧版严格解析命令 `export-task` 和 `export-mainline` 已移除。需要复现 3.8 数据的解析结果时，可使用[重构前的版本](https://github.com/WinterMoonlight/wuwa-story-parser/tree/0d8824b8f116785f77ea21cf2d3659927585ee2d)。
 
 ## 开发检查
 
-以下检查无需游戏数据。先在仓库根目录设置模块搜索路径，PowerShell 使用 `$env:PYTHONPATH = 'src'`，Linux 和 macOS 使用 `export PYTHONPATH=src`。
+下面的命令会运行全部测试，缺少对应游戏快照时自动跳过本地数据测试。先在仓库根目录设置模块搜索路径，PowerShell 使用 `$env:PYTHONPATH = 'src'`，Linux 和 macOS 使用 `export PYTHONPATH=src`。
 
 ```shell
 python scripts/check_project.py
-python -m unittest discover -s tests/unit -v
+python -m unittest discover -s tests -v
 ```
+
+修改解析规则后，可用 `python scripts/compare_exports.py <旧批次> <新批次>` 对比两次导出的文件路径和内容。详见[开发与验证](docs/handoff.md)。

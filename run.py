@@ -1,4 +1,4 @@
-"""Run without installing: python run.py export-task --quest-id 211750002."""
+"""Run without installing: python run.py export-recap --quest-id 120000001."""
 import sys
 from pathlib import Path
 

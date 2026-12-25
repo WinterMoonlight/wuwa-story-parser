@@ -1,8 +1,8 @@
 """Export evidence in handbook order without simulating control flow."""
 from collections import Counter
 from datetime import datetime
-from hashlib import sha256
-import json
+
+from .output.files import save
 
 
 def collect(source, qid, texts, speakers):
@@ -68,19 +68,12 @@ def render(doc):
     return "\n".join(lines) + "\n"
 
 
-def save(path, value):
-    path.write_text(json.dumps(value, ensure_ascii=False, indent=2), encoding="utf-8")
-
-
-def export_candidates(source, output, quest_id=None):
-    from .database import P, texts, TEXT_FILES, REDIRECT_COUNTS
-    from .speakers import SpeakerResolver
-
-    selected = {q for q, item in source.quests.items() if item["Type"] in (1, 15)}
+def export_candidates(source, db, output, quest_id=None):
+    texts, speakers = db.texts, db.speakers.records
+    selected = set(source.reading_ids())
     ids = sorted(selected | source.books.keys()) if quest_id is None else [quest_id]
     if quest_id is not None and quest_id not in source.quests and quest_id not in source.books:
         raise ValueError(f"找不到任务 {quest_id}")
-    speakers = SpeakerResolver().records
     root = output / datetime.now().strftime("%Y%m%d_%H%M%S_%f")
     root.mkdir(parents=True)
     totals = Counter()
@@ -95,16 +88,10 @@ def export_candidates(source, output, quest_id=None):
                 gaps.append({"quest_id": qid, **entry})
         save(root / f"{qid}.json", doc)
         (root / f"{qid}.txt").write_text(render(doc), encoding="utf-8")
-    files = [*TEXT_FILES, "db_speaker.db", "zh-Hans/lang_speaker.db"]
     details, hashes = source.inventory()
-    if details["format"] == "legacy":
-        files.extend(["db_QuestData.db", "db_flowState.db", "db_PlotHandBook.db"])
-    save(root / "sources.json", {"UniverseEditorConfig": hashes,
-                                 "ConfigDB": {f: sha256((P / f).read_bytes()).hexdigest() for f in files}})
+    save(root / "sources.json", {"UniverseEditorConfig": hashes, "ConfigDB": db.hashes()})
     summary = {"quests": len(source.quests), "types": dict(Counter(q["Type"] for q in source.quests.values())),
                "handbooks": len(source.books), **details,
-               "redirects": REDIRECT_COUNTS, "selected": len(ids), "counts": dict(totals)}
+               "redirects": db.redirects, "selected": len(ids), "counts": dict(totals)}
     save(root / "report.json", {"status": "candidates_only", "summary": summary, "gaps": gaps, "tasks": tasks})
-    print(root)
-    print(json.dumps(summary, ensure_ascii=False))
     return root

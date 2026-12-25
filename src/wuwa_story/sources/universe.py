@@ -133,7 +133,7 @@ class UniverseSource:
         key = (ref["FlowListName"], ref["FlowId"], ref["StateId"])
         hits = self.states.get(key, ())
         if not hits:
-            buffers = getattr(self, "flow_headers", {}).get(key[0], [])
+            buffers = self.flow_headers.get(key[0], [])
             if len(buffers) == 1:
                 status, offset = self.header_entry(buffers[0], *key[1:])
                 return {"status": "missing", "matches": [], "file": buffers[0].name,
@@ -144,6 +144,12 @@ class UniverseSource:
         state = hits[0]
         return {"status": "matched", "file": state.buf.name, "offset": state.pos,
                 "label": state.text(5), "actions": list(decode_actions(state))}
+
+    def has_flow_literal(self, qid):
+        return "剧情_".encode() in self.quest_tables[qid].buf.data
+
+    def reading_ids(self):
+        return sorted(q for q, record in self.quests.items() if record["Type"] in (1, 15))
 
     def inventory(self):
         return {"format": "universe", "level_ids": self.level_count, "flows": self.flow_count, "indexed_states_verified": self.checked_states,

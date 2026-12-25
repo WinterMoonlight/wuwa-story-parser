@@ -5,11 +5,11 @@
 | 文档 | 内容 |
 |---|---|
 | [4.0 阅读稿](reading40.md) | 任务树、路线选择、条件情景、JSON 字段与缺口归因 |
-| [命令参考](commands.md) | 版本选择、单任务、批量、选项覆盖和阅读审查 |
+| [命令参考](commands.md) | 输入路径、单任务、批量、选项覆盖和阅读审查 |
 | [数据库说明](database-guide.md) | 输入文件、核心表与文本引用 |
 | [批量导出](batch-export.md) | 章幕目录、连读索引和批次流程 |
-| [3.8 语料格式](corpus-format.md) | TXT 阅读内容、JSON 字段和来源指针 |
-| [阅读状态与覆盖报告](coverage-reading.md) | 有序草稿、严格解析和报告统计口径 |
+| [语料格式](corpus-format.md) | TXT 阅读内容、JSON 字段和来源指针 |
+| [阅读状态与覆盖报告](coverage-reading.md) | 阅读草稿与报告统计口径 |
 | [当前状态](status.md) | 已验证的快照范围和已知限制 |
 
 ## 开发
@@ -20,4 +20,4 @@
 - [阅读验收](reading-acceptance.md)定义人工审查范围。
 - [贡献指南](../CONTRIBUTING.md)和[仓库管理](repository.md)说明问题报告、提交与本地数据管理。
 
-专题取证和验证记录见[研究目录](research/README.md)。`reviews/` 保存绑定源文件哈希的审查记录，`history/` 保存开发历史。
+历史版本的专题取证和验证记录见[研究目录](research/README.md)。`reviews/` 保存绑定源文件哈希的审查记录，`history/` 保存开发历史。
