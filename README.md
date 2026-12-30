@@ -5,7 +5,7 @@
 
 从本地《鸣潮》4.0 配置导出简体中文剧情和世界观资料。准备好同版本的 WEM 音频后，还可以按角色提取配音，或选一段剧情，在离线网页中逐句试听。
 
-**当前分支新增[角色语音和有声剧情](#导出语音)。** `export-character` 按说话人收集对白，`export-voice` 按剧情路线排列对白。原有文本命令和 JSON 格式保持兼容。使用新命令请下载当前分支源码。
+**[v0.3.0](https://github.com/WinterMoonlight/wuwa-story-parser/releases/tag/v0.3.0) 新增[角色语音和有声剧情](#导出语音)。** `export-character` 按说话人收集对白，`export-voice` 按剧情路线排列对白。原有文本命令和 JSON 格式保持兼容。下载便携 ZIP 后解压，进入含 `run.py` 的目录即可运行。
 
 **[v0.2.1](https://github.com/WinterMoonlight/wuwa-story-parser/releases/tag/v0.2.1) 更新了世界观文本解析。** `export-lore` 现在会展开共鸣链、角色技能和声骸技能的静态参数，并在阅读稿中标明补充文本的依据。已有剧情命令和 `4.0-reading-1` 格式保持兼容。
 

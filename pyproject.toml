@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "wuwa-story-parser"
-version = "0.2.1"
-description = "Read-only Wuthering Waves story and world text parser"
+version = "0.3.0"
+description = "Export Wuthering Waves story text, character dialogue audio and lore from local data"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = []
