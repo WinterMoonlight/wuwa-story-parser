@@ -1,19 +1,75 @@
-"""Optional character audio, transcripts and offline audition page."""
-from collections import Counter
+"""Character dialogue audio and optional transcripts."""
+from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
-import csv
 import os
 import unicodedata
 from datetime import datetime
-from itertools import groupby
 from pathlib import Path
 import re
 import shutil
 import subprocess
 import wave
 
-from ..engine.character import collect, select_speakers
-from ..sources.voice import VoiceLibrary, decode, voice_map
+from ..engine.dialogue import occurrences, select_speakers
+from ..text import clean, render_text
+from .library import VoiceLibrary, decode, voice_map
+from .table import write_table
+
+
+def collect(universe, db, library, speakers, gender):
+    refs = defaultdict(set)
+    owners = defaultdict(set)
+    for sid, key, location in occurrences(universe):
+        if not library.mapping.get(key):
+            continue
+        owners[library.mapping[key]].add(sid)
+        if sid in speakers:
+            refs[sid, key].add(location)
+    groups = {}
+    for (sid, key), locations in refs.items():
+        voice = library.mapping[key]
+        variants = ("female", "male") if gender == "all" else (gender,)
+        for view in variants:
+            match, path = library.match(key, view)
+            if not path and match["status"] == "缺少所选性别版本":
+                match["variant"] = view
+            variant = match.get("variant", "common")
+            group = (sid, voice, variant)
+            if group not in groups:
+                groups[group] = dict(match, sid=sid, speaker=clean(speakers[sid]), path=path,
+                                     keys=[], locations=set(), texts=[], flags=[])
+            row = groups[group]
+            row["keys"].append(key)
+            row["locations"].update(locations)
+            raw = db.texts.get(key) or ""
+            if variant == "common" and gender == "all":
+                texts = [clean(render_text(raw, g)) for g in variants]
+            else:
+                texts = [clean(render_text(raw, view))]
+            row["texts"].extend(texts)
+            if variant == "common":
+                break
+    if not groups:
+        raise ValueError("没有找到该说话人的剧情语音配置")
+    rows = []
+    for (sid, voice, variant), row in groups.items():
+        texts = list(dict.fromkeys(row.pop("texts")))
+        flags = row["flags"]
+        if len(texts) > 1:
+            flags.append("多种字幕待核实")
+        if "" in texts:
+            flags.append("字幕缺失")
+        if len(owners[voice]) > 1:
+            flags.append("多说话人共用")
+        row["text"] = " / ".join(t or "【字幕缺失】" for t in texts)
+        row["locations"] = sorted(row["locations"])
+        row["variant"] = variant
+        row["version"] = {"common": "通用", "female": "女漂", "male": "男漂"}[variant]
+        if row.get("prefix") == "gl":
+            row["version"] += " · GL"
+        rows.append(row)
+    return sorted(rows, key=lambda r: (r["sid"], r["locations"][0].rsplit("/", 1)[0],
+                                       int(r["locations"][0].rsplit("/", 1)[1]), r["variant"]))
 
 
 def _safe_part(value):
@@ -86,49 +142,23 @@ def convert(rows, root, decoder):
             row.update(results[row["path"]])
 
 
-def write_text(rows, root):
-    with (root/"dialogue.csv").open("w", encoding="utf-8-sig", newline="") as stream, (
-            root/"台词.txt").open("w", encoding="utf-8-sig") as txt:
-        writer = csv.writer(stream)
-        writer.writerow("序号 角色 WhoId 版本 文件 台词 秒 原文件 语音ID 文本ID 流程/流程ID/状态ID/对白ID 状态 备注".split())
-        for r in rows:
-            file = r.get("audio") or r.get("source_file", "")
-            notes = "、".join(r["flags"])
-            txt.write(f'{r["number"]:05}  {file}  {r["speaker"]}（{r["version"]}）  {r["text"]}'
-                      + (f"  [{notes}]" if notes else "") + "\n")
-            values = [r["number"], r["speaker"], r["sid"], r["version"], file, r["text"],
-                      r.get("duration"), r.get("source_file"), r["voice_id"], "|".join(r["keys"]),
-                      "|".join(r["locations"]), r["status"], notes]
-            writer.writerow("'" + v if isinstance(v, str) and v.lstrip().startswith(("=", "+", "-", "@"))
-                            else v for v in values)
-
-
-def export(rows, root, title, gender, decoder=None, text=False, html=False):
+def export(rows, root, decoder=None, text=False, table=True):
     root.mkdir(parents=True)
-    for index, r in enumerate(rows, 1):
-        r["number"] = index
+    for index, row in enumerate(rows, 1):
+        row["number"] = index
     if decoder:
         convert(rows, root, decoder)
+    if table:
+        write_table(rows, root)
     if text:
-        write_text(rows, root)
-    stats = dict(dialogues=len(rows), files=len({r["audio"] for r in rows if "audio" in r}),
-                 statuses=dict(Counter(r["status"] for r in rows)))
-    if html:
-        from .voice_html import render
-        sections = []
-        for sid, group in groupby(rows, key=lambda r: r["sid"]):
-            items = list(group)
-            sections.append(dict(label=f'{items[0]["speaker"]} · ID {sid} · {len(items)} 条',
-                                 gaps=[], start=items[0]["number"]-1, end=items[-1]["number"]))
-        project = dict(character=True, title=title, gender=gender, stats=stats, rows=rows,
-                       sections=sections, basis="剧情流程中的说话人记录")
-        (root/"index.html").write_text(render(project), encoding="utf-8")
-    issues = [f'{r["voice_id"]} {r["version"]} {r["status"]} {r.get("error", "")} '
-              + " ".join(r["flags"]) + " " + " ".join(r["candidates"])
-              for r in rows if r["status"] != "已匹配" or r["flags"]]
-    if issues:
-        (root/"待核实.txt").write_text("\n".join(issues), encoding="utf-8-sig")
-    return stats
+        with (root / "台词.txt").open("w", encoding="utf-8-sig") as txt:
+            for r in rows:
+                file = r.get("audio") or r.get("source_file", "")
+                notes = "、".join(r["flags"])
+                txt.write(f'{r["number"]:05}  {file}  {r["speaker"]}（{r["version"]}）  {r["text"]}'
+                          + (f"  [{notes}]" if notes else "") + "\n")
+    return dict(dialogues=len(rows), files=len({r["audio"] for r in rows if "audio" in r}),
+                statuses=dict(Counter(r["status"] for r in rows)))
 
 
 def run_character(args):
@@ -136,8 +166,6 @@ def run_character(args):
     from ..sources.universe import UniverseSource
     if not args.aki:
         raise ValueError("请指定 --aki 或设置 WUWA_AKI")
-    if args.text_only and args.html:
-        raise ValueError("--text-only 不生成音频，不能同时生成试听页")
     decoder = None
     if not args.text_only:
         executable = args.decoder or shutil.which("vgmstream-cli")
@@ -154,8 +182,8 @@ def run_character(args):
     safe = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", title)[:60]
     root = args.output / f"{safe}_{args.gender}_{stamp}"
     print(f"{title} · {len(rows)} 条 · {root}", flush=True)
-    stats = export(rows, root, title, args.gender, decoder, args.text or args.text_only, args.html)
+    stats = export(rows, root, decoder, args.text or args.text_only, not args.audio_only)
     print(f"共 {stats['dialogues']} 条记录，生成 {stats['files']} 个 WAV 文件")
     print("　".join(f"{k} {v}" for k, v in stats["statuses"].items()))
-    if (root/"待核实.txt").exists():
-        print("存在需核对的条目，详见待核实.txt")
+    if any(r["flags"] or r["status"] != "已匹配" for r in rows):
+        print("部分记录待核实" + ("，请查看对照表备注" if not args.audio_only else ""))

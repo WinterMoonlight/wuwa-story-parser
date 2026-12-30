@@ -3,9 +3,9 @@
 [![Source checks](https://github.com/WinterMoonlight/wuwa-story-parser/actions/workflows/ci.yml/badge.svg)](https://github.com/WinterMoonlight/wuwa-story-parser/actions/workflows/ci.yml)
 ![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB)
 
-从本地《鸣潮》4.0 配置导出简体中文剧情和世界观资料。准备好同版本的 WEM 音频后，还可以按角色提取配音，或选一段剧情，在离线网页中逐句试听。
+项目分为文本导出和音频导出两部分。文本模块读取本地《鸣潮》4.0 配置，导出简中剧情、选项和世界观资料。音频模块复用说话人、台词和剧情路线，按角色或按剧情顺序导出 WAV 与 CSV 对照表。
 
-**[v0.3.0](https://github.com/WinterMoonlight/wuwa-story-parser/releases/tag/v0.3.0) 新增[角色语音和有声剧情](#导出语音)。** `export-character` 按说话人收集对白，`export-voice` 按剧情路线排列对白。原有文本命令和 JSON 格式保持兼容。下载便携 ZIP 后解压，进入含 `run.py` 的目录即可运行。
+**[语音导出](#导出语音)** 支持直接选择任务或读取已有的任务 JSON。当前源码已移除网页导出，和 v0.3.0 的参数有区别。
 
 **[v0.2.1](https://github.com/WinterMoonlight/wuwa-story-parser/releases/tag/v0.2.1) 更新了世界观文本解析。** `export-lore` 现在会展开共鸣链、角色技能和声骸技能的静态参数，并在阅读稿中标明补充文本的依据。已有剧情命令和 `4.0-reading-1` 格式保持兼容。
 
@@ -20,8 +20,8 @@
 | --- | --- | --- | --- |
 | [角色档案与世界观](#导出世界观文本) | `ConfigDB/` | `python run.py export-lore` | 批次中的 `索引.md` |
 | [主线剧情](#阅读导出结果) | `ConfigDB/` 和 `UniverseEditorConfig/` | `python run.py export-reading-batch` | 覆盖阅读版中的 `主线连读索引.md` |
-| [指定角色的语音](docs/commands.md#按角色导出剧情语音) | 完整 Aki 输入和解码器，见下文 | `python scripts/character_prompt.py` | 按提示选择音频、台词或试听页 |
-| [一段有声剧情](docs/commands.md#导出离线有声剧情) | 完整 Aki 输入和解码器，见下文 | `python run.py export-voice --help` 查看参数 | 批次中的 `index.html` |
+| [指定角色的语音](docs/commands.md#按角色导出剧情语音) | 完整 Aki 输入和解码器，见下文 | `python scripts/character_prompt.py` | 按提示选择音频、台词或 CSV |
+| [按剧情导出语音](docs/commands.md#按剧情顺序导出语音) | 完整 Aki 输入和解码器，见下文 | `python run.py export-voice --help` 查看参数 | 批次中的 `dialogue.csv` |
 
 还没准备好数据？可以先对照虚构任务《寻找灯塔》的 [TXT 阅读稿](examples/minimal-story.txt) 和 [JSON 任务文档](examples/minimal-story.json)，看看选项与对白如何对应。
 
@@ -65,14 +65,14 @@ wuwa-story-parser/
 ```powershell
 $env:WUWA_AKI = 'D:\GameData\Client\Content\Aki'
 $env:WUWA_DECODER = 'D:\Tools\vgmstream-cli.exe'
-python run.py export-character --character 今汐 --text --html
+python run.py export-character --character 今汐
 python run.py export-voice --aki "$env:WUWA_AKI" --decoder "$env:WUWA_DECODER" --quest-id 120000001 --segment 2
 ```
 
-- **按角色收集**。打开 `outputs/角色语音/` 下的新批次。WAV 以「角色 - 台词」命名，`--text` 增加 TXT 和 CSV，`--html` 增加可搜索的试听页。也可在设置好路径后运行 `python scripts/character_prompt.py`，按提示选择输出。
-- **按剧情试听**。打开 `outputs/有声剧情/` 下的新批次。用 `--list-segments` 查看段号和首句，省略 `--segment` 可导出整条阅读路线。已有任务 JSON 也可通过 `--story` 配音。
+- **按角色**。运行 `python scripts/character_prompt.py`，输入角色名或说话人 ID。文件名包含角色和台词，可按需附带 TXT。
+- **按剧情**。运行 `python scripts/story_audio_prompt.py`，输入任务 ID 或原任务 JSON 路径，按提示选段或导出整个任务。
 
-双击 `index.html` 即可离线试听。分享或移动自己的本地工程时请保留同级 `audio/` 目录。角色合集覆盖可关联的剧情对白，战斗、待机和角色档案配音不在当前范围内。详见[输出组合和版本选择](docs/commands.md#按角色导出剧情语音)及[语音匹配与排查](docs/voice.md)。
+两种模式默认都生成 `audio/` 和 `dialogue.csv`，用 Excel 打开对照表即可查看台词、文件名、时长和匹配状态。语音范围限于可关联的剧情对白。详见[语音使用指南](docs/voice.md)。
 
 ## 导出世界观文本
 
@@ -177,7 +177,7 @@ flowchart LR
     DB --> Mapping["语音标识与本地 WEM"]
     Mapping --> Voice
     Mapping --> Character
-    Voice --> Player["WAV、对照表与离线试听页"]
+    Voice --> Player["WAV 和 CSV 对照表"]
     Character --> Player
 ```
 
@@ -185,6 +185,7 @@ flowchart LR
 
 | 目录 | 职责 |
 | --- | --- |
+| [audio/](src/wuwa_story/audio/) | 复用文本解析结果，匹配 WEM、转码并输出 CSV |
 | [sources/](src/wuwa_story/sources/) | 读取两个输入目录，解码任务、动作、文本、角色和字幕 |
 | [lore/](src/wuwa_story/lore/) | 关联世界观资料、展开谐振参数、生成分类合集、分条文件与核对报告 |
 | [engine/](src/wuwa_story/engine/) | 排列流程、执行选项和跳转、记录未决分支 |

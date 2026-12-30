@@ -4,7 +4,7 @@ from pathlib import Path
 import subprocess
 import wave
 
-from .binary import Buffer
+from ..sources.binary import Buffer
 
 
 def voice_map(db):

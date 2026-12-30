@@ -18,9 +18,8 @@ def start():
     name = input("请输入角色名（例如今汐）或说话人数字 ID：").strip()
     if not name:
         return
-    mode = pick("1 仅音频   2 音频和台词   3 音频和试听页   4 全部   5 仅台词\n选择输出 [4]：",
-                {"1": [], "2": ["--text"], "3": ["--html"], "4": ["--text", "--html"],
-                 "5": ["--text-only"]}, "4")
+    mode = pick("1 音频和 CSV   2 仅音频   3 音频、CSV 和 TXT   4 仅台词和 CSV\n选择输出 [1]：",
+                {"1": [], "2": ["--audio-only"], "3": ["--text"], "4": ["--text-only"]}, "1")
     gender = pick("1 全部   2 女漂视角   3 男漂视角\n选择版本 [1]：",
                   {"1": "all", "2": "female", "3": "male"}, "1")
     print("正在读取剧情流程和语音配置…", flush=True)

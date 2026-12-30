@@ -29,16 +29,16 @@ flowchart TD
     DB --> WEM["语音表与 WEM 文件索引"]
     Char --> WEM
     Doc --> WEM
-    WEM --> Audio["解码、对照表和离线试听"]
+    WEM --> Audio["WAV 和 CSV 对照表"]
 ```
 
 读取器与执行引擎分别持有当前运行的数据。模块导入不打开数据库，也不创建目录。候选导出直接检查回顾引用。单任务与批量阅读调用同一个 [StoryEngine.build](../src/wuwa_story/engine/story.py)，共用只读索引，每次任务执行都独立创建节点和局部变量。目录设置见[路径配置](commands.md#路径配置)。
 
 ## 语音与文本的关联
 
-[角色导出](../src/wuwa_story/engine/character.py)扫描 ShowTalk 记录，按说话人、语音标识和版本归组并保留引用位置。[有声剧情](../src/wuwa_story/output/voice.py)沿用任务文档中的事件顺序，单独列出条件备选段。同一个源文件可以被多行引用。
+文本模块通过 [dialogue.py](../src/wuwa_story/engine/dialogue.py) 提供流程对白、说话人选择、阅读段落和文本展开。文本命令不加载音频包，不依赖 WEM 或解码器。
 
-两条路径共用[音频索引与解码](../src/wuwa_story/sources/voice.py)。先用文本键查询语音标识，再匹配本地 WEM 的前缀和性别后缀。只有生成音频时才调用外部解码器。播放页使用相对路径，不依赖服务器。参见[语音使用指南](voice.md)。
+音频模块位于 [audio/](../src/wuwa_story/audio/)。角色模式收集各分支的对白引用，按说话人、语音标识和版本归组。剧情模式使用 StoryEngine 或现有任务 JSON，按事件序号输出音频，复用解码结果并为每次出现保留文件。两者共用 [WEM 匹配](../src/wuwa_story/audio/library.py)和 [CSV 输出](../src/wuwa_story/audio/table.py)。参见[语音使用指南](voice.md)。
 
 ## 一次 4.0 导出怎么运行
 

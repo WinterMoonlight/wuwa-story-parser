@@ -4,9 +4,10 @@ from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import patch
 
-from wuwa_story.engine.character import collect, select_speakers
-from wuwa_story.output.character import audio_names, export
-from wuwa_story.sources.voice import VoiceLibrary
+from wuwa_story.engine.dialogue import select_speakers
+from wuwa_story.audio.character import collect
+from wuwa_story.audio.character import audio_names, export
+from wuwa_story.audio.library import VoiceLibrary
 
 
 class CharacterTests(TestCase):
@@ -31,7 +32,7 @@ class CharacterTests(TestCase):
         refs = [(1, "a", "A/1/1/1"), (1, "a", "B/1/2/1"),
                 (2, "b", "B/1/1/1"), (2, "c", "B/1/1/2"), (3, "c", "B/1/1/3")]
         db = SimpleNamespace(texts={"a": "{Male=哥哥;Female=姐姐}", "b": "嗯", "c": "唔"})
-        with patch("wuwa_story.engine.character.occurrences", return_value=refs):
+        with patch("wuwa_story.audio.character.occurrences", return_value=refs):
             return collect(None, db, self.lib, self.names, gender)
 
     def test_variants_reuse_and_conflict(self):
@@ -51,20 +52,19 @@ class CharacterTests(TestCase):
         self.assertTrue(names[5].endswith("… (2).wav"))
         self.assertLessEqual(len(names[5].encode()), 240)
 
-    @patch("wuwa_story.output.character.decode")
+    @patch("wuwa_story.audio.character.decode")
     def test_independent_outputs(self, decode):
         def fake(decoder, source, target):
             target.touch()
             return {"duration": 1}
         decode.side_effect = fake
-        for i, (audio, text, html) in enumerate([(1,0,0),(1,1,0),(1,0,1),(1,1,1),(0,1,0)]):
+        for i, (audio, text, table) in enumerate([(1,0,0),(1,1,1),(1,0,1),(0,1,1)]):
             root = self.root / str(i)
-            export(self.rows(), root, "今汐", "all", audio, text, html)
-            self.assertEqual((root/"dialogue.csv").exists(), bool(text))
+            export(self.rows(), root, audio, text, table)
+            self.assertEqual((root/"dialogue.csv").exists(), bool(table))
             self.assertEqual((root/"台词.txt").exists(), bool(text))
-            self.assertEqual((root/"index.html").exists(), bool(html))
+            self.assertFalse((root/"index.html").exists())
             self.assertEqual((root/"audio").exists(), bool(audio))
-            if html:
+            if audio:
                 self.assertTrue((root/"audio/今汐 - 姐姐 [女漂].wav").exists())
-                self.assertEqual((root/"index.html").read_text(encoding="utf8").count("data-src="), 3)
-        self.assertEqual(decode.call_count, 12)
+        self.assertEqual(decode.call_count, 9)
