@@ -1,6 +1,7 @@
 """Command line interface for story and world text exports."""
 import argparse
 import json
+import os
 from pathlib import Path
 import sqlite3
 import sys
@@ -11,7 +12,7 @@ from .paths import DATABASE_DIR, OUTPUT_DIR, UNIVERSE_DIR
 
 
 def parser_for_cli():
-    parser = argparse.ArgumentParser(description="鸣潮剧情与世界观文本解析器 · 4.0 配置格式", allow_abbrev=False)
+    parser = argparse.ArgumentParser(description="鸣潮剧情、语音与世界观解析器 · 4.0 配置格式", allow_abbrev=False)
     parser.add_argument("--version", action="version", version=f"wuwa-story-parser {__version__}",
                         help="显示解析器版本")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -32,6 +33,31 @@ def parser_for_cli():
             cmd.add_argument("--context", type=Path, help="变量与物品数量 JSON")
         if name == "export-recap":
             cmd.add_argument("--choices", type=Path, help="选项覆盖 JSON，索引从 0 开始")
+
+    voice = command("export-voice", "按任务或已有剧情 JSON 导出离线有声剧情、CSV 和工程清单")
+    mode = voice.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--quest-id", type=int, help="任务 ID")
+    mode.add_argument("--story", type=Path, help="原有 export-recap JSON")
+    voice.add_argument("--aki", type=Path, required=True, help="FModel 导出的 Client/Content/Aki")
+    voice.add_argument("--segment", type=int, help="限定第几段，从 1 开始，默认整个任务")
+    voice.add_argument("--list-segments", action="store_true", help="只列段落和首句")
+    voice.add_argument("--gender", choices=("female", "male"), default="female", help="默认 female")
+    voice.add_argument("--decoder", type=Path, help="vgmstream-cli 路径")
+    voice.add_argument("--output", type=Path, default=OUTPUT_DIR / "有声剧情", help="批次父目录")
+    voice.add_argument("--choices", type=Path, help="任务选项覆盖 JSON")
+    voice.add_argument("--context", type=Path, help="任务上下文 JSON")
+
+    character = command("export-character", "从全部剧情流程按角色导出语音，按需附带台词和试听页")
+    who = character.add_mutually_exclusive_group(required=True)
+    who.add_argument("--character", help="角色名，例如今汐，默认包含通讯和消息身份")
+    who.add_argument("--speaker-id", type=int, help="只选指定 WhoId")
+    character.add_argument("--aki", type=Path, default=os.getenv("WUWA_AKI"), help="Aki 目录或设置 WUWA_AKI")
+    character.add_argument("--decoder", type=Path, default=os.getenv("WUWA_DECODER"), help="vgmstream-cli 路径")
+    character.add_argument("--gender", choices=("all", "female", "male"), default="all")
+    character.add_argument("--text", action="store_true", help="附带台词 TXT 和 CSV 对照表")
+    character.add_argument("--text-only", action="store_true", help="只导出 TXT 和 CSV，不转码")
+    character.add_argument("--html", action="store_true", help="附带离线逐句试听页")
+    character.add_argument("--output", type=Path, default=OUTPUT_DIR / "角色语音", help="批次父目录")
 
     lore = command("export-lore", "仅用 ConfigDB 导出世界观文本和角色档案（TXT 与 JSON）")
     lore.add_argument("--category", choices=CATEGORIES, action="append",
@@ -77,6 +103,16 @@ def run(args):
     from .sources.config import ConfigDB
     from .sources.universe import UniverseSource
 
+    if args.command == "export-character":
+        from .output.character import run_character
+        run_character(args)
+        return
+    if args.command == "export-voice":
+        from .output.voice import run_voice
+        if args.story and (args.choices or args.context):
+            raise ValueError("已有 JSON 沿用已选路线，请勿同时指定 choices 或 context")
+        run_voice(args, read_object(args.story) if args.story else None, *options(args))
+        return
     if args.command == "export-lore":
         from .lore.export import export_lore
         from .sources.config import LocalizedDB

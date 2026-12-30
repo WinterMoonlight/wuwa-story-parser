@@ -2,6 +2,50 @@
 
 在源码根目录运行 `python run.py`。安装后可用 `wuwa-story`，设置 `PYTHONPATH=src` 后可用 `python -m wuwa_story`。
 
+## 按角色导出剧情语音
+
+准备同一版本的 ConfigDB、Config/UniverseEditorConfig 四个目录和 WwiseAudio_Generated/WwiseExternalSource 下的 WEM。PowerShell 示例中的路径请换成本机位置。
+
+```powershell
+$env:WUWA_AKI = 'D:\GameData\Client\Content\Aki'
+$env:WUWA_DECODER = 'D:\Tools\vgmstream-cli.exe'
+python scripts/character_prompt.py
+```
+
+可以按提示输入名字或数字 ID，也可以直接使用命令。环境变量可分别用 `--aki`、`--decoder` 覆盖。
+
+| 使用方式 | 命令 |
+|---|---|
+| 只导出 WAV | `python run.py export-character --character 今汐` |
+| WAV、台词 TXT 和对照 CSV | `python run.py export-character --character 今汐 --text` |
+| WAV 和离线试听页 | `python run.py export-character --character 今汐 --html` |
+| 全部输出 | `python run.py export-character --character 今汐 --text --html` |
+| 仅导出台词和对照表，不需解码器 | `python run.py export-character --character 今汐 --text-only` |
+| 只要指定身份、女漂视角及通用音频 | `python run.py export-character --speaker-id 186 --gender female --text` |
+
+每次在 `outputs/角色语音` 下创建独立目录，可用 `--output` 更换父目录。移动试听页时请一起复制 audio 目录。按名字精确匹配同名 ID、全角括号“通讯中”和消息前缀，漂泊者额外匹配玩家名占位符。不会通过包含关系推断合说或其他化名。默认 `--gender all` 保留 F、M 两份文件，即使解码后声音相同。也可选 male 或 female。
+
+WAV 默认以 `角色 - 台词.wav` 命名。按需追加 `[女漂]`、`[男漂]`、`[GL]`，同名录音从 `(2)` 开始编号。文件名中的禁用符号转为全角，过长的台词以省略号截短，台词文件和试听页保留完整内容。即使只导出音频，文件名也包含台词。
+
+扫描全部可解析的 ShowTalk 配置，包含未走到的分支，仅收录能关联剧情语音配置的记录。按说话人、语音标识和版本合并重复引用，顺序不代表实际剧情时间线。GL 音源保留标识。未匹配、多字幕、共享和转换失败项另写入待核实.txt。只导出台词时仍需 WEM 目录以识别版本。战斗和待机等其他来源不在本命令范围内。
+
+## 导出离线有声剧情
+
+在 PowerShell 里将下列两个路径改为本机的 Aki 目录和 vgmstream-cli 程序路径。先列出回顾段落，再导出所选段落。段号从 1 开始，列表里的数字依次为段号、事件数，后面是首句。
+
+```powershell
+$aki = 'D:\GameData\Client\Content\Aki'
+$decoder = 'D:\Tools\vgmstream-cli.exe'
+python run.py export-voice --aki $aki --quest-id 120000001 --list-segments
+python run.py export-voice --aki $aki --quest-id 120000001 --segment 2 --gender female --decoder $decoder
+python run.py export-voice --aki $aki --story '你的任务.json' --gender male --decoder $decoder
+```
+
+- 任务模式读取 Aki 下的 ConfigDB 和 Config/UniverseEditorConfig，可沿用原有的 `--choices`、`--context`。已有 JSON 模式读取同版本原始 export-recap 任务 JSON 和 ConfigDB，沿用原路线。请自行确认输入快照一致。
+- 省略 `--segment` 导出回顾主线及其中列出的条件备选段，不含无序附件。默认女漂泊者视角。切换视角请另导一份。文件名匹配使用数据库的语音标识和 WwiseAudio_Generated/WwiseExternalSource 下的 WEM，保留 gl 音源和前缀信息。缺少所选版本时不会代用另一版本。
+- 每次在 `outputs/有声剧情` 或 `--output` 指定的父目录下新建一份。双击 index.html 搜索和逐句播放。移动时复制整个文件夹，保留 audio 子目录。CSV 列出对白和其他事件，story.json 保存原始事件、分段、匹配依据和失败原因。重复引用同一源文件只生成一份 WAV。
+- `--story` 当前接受原任务 JSON，不读取新生成的 story.json、纯 TXT 或表格。已匹配表示找到文件并成功解码，未验证听感、语种或字幕内容。选项展示已选结果，页面不执行游戏条件。
+
 ## 导出世界观文本
 
 ```shell
@@ -61,7 +105,9 @@ python run.py export-review --batch outputs/my-batch/覆盖阅读版 --review re
 | `WUWA_UNIVERSE_DIR` | `UniverseEditorConfig` |
 | `WUWA_OUTPUT_DIR` | `outputs` |
 
-环境变量中的相对路径以项目根目录为基准。显式命令行路径以当前工作目录为基准。
+上表中的相对路径以项目根目录为基准。显式命令行路径以当前工作目录为基准。
+
+角色导出另支持 `WUWA_AKI` 和 `WUWA_DECODER`，相对路径以当前工作目录为基准。有声剧情命令需要显式传 `--aki`。两种命令在未指定解码器时均可从 PATH 查找 `vgmstream-cli`。详见[语音使用指南](voice.md)。
 
 ```powershell
 $env:WUWA_CONFIG_DB = 'D:\GameData\ConfigDB'

@@ -4,18 +4,18 @@ import re
 TOKEN = re.compile(r'\{([^{}]*)\}')
 
 
-def render_text(text):
+def render_text(text, gender="female"):
     def replace(match):
         token = match.group(1)
         if token.casefold() == 'playername':
             return '漂泊者'
         if token == 'TA':
-            return '她'
+            return '他' if gender == 'male' else '她'
         fields = token.split(';')
         pairs = [field.partition('=') for field in fields]
         if (len(pairs) == 2 and all(p[1] for p in pairs)
                 and {p[0].strip().casefold() for p in pairs} == {'male', 'female'}):
-            return next(p[2] for p in pairs if p[0].strip().casefold() == 'female')
+            return next(p[2] for p in pairs if p[0].strip().casefold() == gender)
         return match.group(0)
     # Inner tokens (e.g. PlayerName inside a gender branch) resolve first.
     while True:

@@ -25,9 +25,20 @@ flowchart TD
     Write --> Index["章节排序与连读"]
     Doc --> Report["覆盖统计与缺口归因"]
     Write --> Review["刷新与人工审查"]
+    U --> Char["按 WhoId 收集剧情对白"]
+    DB --> WEM["语音表与 WEM 文件索引"]
+    Char --> WEM
+    Doc --> WEM
+    WEM --> Audio["解码、对照表和离线试听"]
 ```
 
 读取器与执行引擎分别持有当前运行的数据。模块导入不打开数据库，也不创建目录。候选导出直接检查回顾引用。单任务与批量阅读调用同一个 [StoryEngine.build](../src/wuwa_story/engine/story.py)，共用只读索引，每次任务执行都独立创建节点和局部变量。目录设置见[路径配置](commands.md#路径配置)。
+
+## 语音与文本的关联
+
+[角色导出](../src/wuwa_story/engine/character.py)扫描 ShowTalk 记录，按说话人、语音标识和版本归组并保留引用位置。[有声剧情](../src/wuwa_story/output/voice.py)沿用任务文档中的事件顺序，单独列出条件备选段。同一个源文件可以被多行引用。
+
+两条路径共用[音频索引与解码](../src/wuwa_story/sources/voice.py)。先用文本键查询语音标识，再匹配本地 WEM 的前缀和性别后缀。只有生成音频时才调用外部解码器。播放页使用相对路径，不依赖服务器。参见[语音使用指南](voice.md)。
 
 ## 一次 4.0 导出怎么运行
 

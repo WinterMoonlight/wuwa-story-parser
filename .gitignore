@@ -26,6 +26,20 @@ UniverseEditorConfig/
 *.pak
 *.utoc
 *.ucas
+WwiseAudio/
+WwiseAudio_Generated/
+WwiseExternalSource/
+*.wem
+*.bnk
+*.pck
+*.wav
+*.flac
+*.ogg
+*.mp3
+*.opus
+*.cmd
+*.bat
+vgmstream-cli.exe
 
 # Regenerable corpora, caches and research downloads.
 /outputs/
